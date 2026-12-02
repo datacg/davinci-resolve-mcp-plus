@@ -2,11 +2,11 @@
 
 [![test](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml/badge.svg)](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml)
 
-Let Claude Code drive DaVinci Resolve 21, free edition included, on Windows and macOS. It works with Studio too.
+Let Claude Code drive DaVinci Resolve 21 on Windows, free edition included. It has 137 tools, and every one of them was tested live on Resolve 21.2.0.6 free on Windows 11. They cover the Edit and Color pages, the media pool, projects and interchange, Fusion, audio, and render. It also runs on macOS and works with Studio.
 
 This project builds on [kingjamesch/davinci-resolve-mcp](https://github.com/kingjamesch/davinci-resolve-mcp), which found the way in. Resolve 21.1 free removed Python scripts from the Workspace > Scripts menu and blocks external scripting, but Lua menu scripts still run. A Lua bridge runs inside Resolve and a small Python MCP server runs outside. The server sends Lua to the bridge, the bridge runs it against the live `resolve` object and sends the answer back. A call takes about 80 to 95 ms as measured upstream.
 
-The upstream project has 33 tools for macOS. This one adds Windows support and 104 tools, for 137 in all: the Edit and Color pages, the media pool, projects and interchange, Fusion and audio. `run_lua` covers anything the named tools do not. [CHANGELOG.md](CHANGELOG.md) lists what was added, and [WINDOWS.md](WINDOWS.md) has the test notes.
+The upstream project has 33 tools for macOS. This one adds Windows support and 104 tools. `run_lua` covers anything the named tools do not. [CHANGELOG.md](CHANGELOG.md) lists what was added, and [WINDOWS.md](WINDOWS.md) has the test notes.
 
 ## Tested on
 
