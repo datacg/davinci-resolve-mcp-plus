@@ -99,7 +99,24 @@ What Resolve 21.2 does, and how the tools handle it:
 - `ExportRenderPreset` takes a folder and writes `<preset name>.xml` in it; given a path that does not exist, it creates a folder with that name. `ImportRenderPreset` given a folder created a preset named after the folder. The tools require an existing folder and an `.xml` file.
 - `ImportRenderPreset`, `ImportProject` and `RestoreProject` fail when the name is taken; the tools say so before calling Resolve.
 
-Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`fusion_audio.py` adds 10 tools for Fusion compositions and audio levels, tested on Resolve 21.2.0.6 free:
+
+- `get_item_fusion_comps`, `add_item_fusion_comp`, `import_item_fusion_comp` (.comp or .setting), `export_item_fusion_comp`, `set_item_fusion_comp` (make active, rename) and `delete_item_fusion_comp` for the Fusion compositions of a timeline item.
+- `create_fusion_clip` (Edit > New Fusion Clip) and `set_item_render_cache` (Fusion and Color output cache).
+- `analyze_audio_levels` (integrated loudness and true peak) and `normalize_audio`.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `ImportFusionComp` does not add a composition, as the API reference says. It replaces the content of the item's active composition, or makes "Composition 1" on an item that has none. `import_item_fusion_comp` makes the composition named in `into` active first.
+- `RenameFusionCompByName` accepts a name that is already in use, which leaves two compositions with the same name. `LoadFusionCompByName` returns an object even for a name that does not exist. The tools check the names first.
+- `DeleteFusionCompByName` refuses the active composition, and the last one is always active. The tools say so.
+- `ExportFusionComp` replaces an existing file; `export_item_fusion_comp` refuses one.
+- `CreateFusionClip` leaves Resolve on the Edit page and adds the Fusion clip to the media pool.
+- `SetFusionOutputCache` takes only the constants `CACHE_AUTO_ENABLED`, `CACHE_ENABLED` and `CACHE_DISABLED`, and `SetColorOutputCache` takes 1 or 0 but refuses `true` and `false`.
+- `NormalizeAudioLevel` with EBU R128, YouTube and the other named loudness standards uses the standard's own target and ignores `targetLoudness`; only the ITU-R BS.1770 modes use it. `normalize_audio` refuses a target that would be ignored.
+- `InsertAudioToCurrentTrackAtPlayhead` returned false in every test, from the Edit and the Fairlight page, so there is no tool for it.
+
+Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -109,10 +126,10 @@ Recorded on December 2, 2026. Each item is open until a pull request closes it.
 
 The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer folder) has these, and `run_lua` is the only way to reach them today:
 
-- Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`), normalize audio (`NormalizeAudioLevel`) and auto-align clips (`AutoAlignClips`).
+- Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`) and auto-align clips (`AutoAlignClips`).
 - Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
 - Interchange and project (the main tools were added on December 2, 2026; these remain): DRT and ADL timeline imports, media pool bins from .drb files (`ImportFolderFromFile`), project settings presets, burn-in presets, cloud projects and databases.
-- Fusion and audio: add, import and list Fusion comps on an item, insert audio at the playhead.
+- Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), sync audio to video (`AutoSyncAudio`), Fairlight presets, audio mapping, and Voice Isolation (Studio).
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
 
 ### To check
