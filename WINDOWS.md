@@ -82,7 +82,24 @@ What Resolve 21.2 does, and how the tools handle it:
 - `ExportMetadata` writes the CSV in UTF-16.
 - `MoveFolders` was not tried with a folder moved into itself or into one of its subfolders; `move_media_pool_items` refuses that before calling Resolve.
 
-Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`interchange.py` adds 15 tools for interchange files, projects and render presets, tested on Resolve 21.2.0.6 free:
+
+- `import_timeline_file` (a new timeline from AAF, EDL, XML, FCPXML or OTIO) and `import_aaf_into_timeline` (AAF items added to a timeline that exists).
+- `create_project`, `delete_project`, `export_project` (.drp), `import_project`, `archive_project` (.dra) and `restore_project`.
+- `open_project_folder`, `create_project_folder` and `delete_project_folder` for the project manager's folders.
+- `save_render_preset`, `delete_render_preset`, `export_render_preset` and `import_render_preset`.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `ImportTimelineFromFile` under a timeline name that is already taken printed an internal error to Resolve's log and left its "Import Timeline" transaction open. The next import, of a file that did not exist, crashed Resolve. `import_timeline_file` needs a free name and an existing file before it calls Resolve.
+- An FCPXML 1.10 export (from `export_timeline` too) is a folder named `*.fcpxml` with `Info.fcpxml` inside. `import_timeline_file` takes either path. `bmd.fileexists` is true for folders, so the tools also check `bmd.direxists`.
+- Titles and generators do not travel in AAF: a timeline with only a title imported from AAF had no items.
+- `ExportProject` replaces an existing file and `ArchiveProject` adds to an existing archive, without asking. The tools refuse both.
+- `ArchiveProject` fails whenever the source media is left out, so `archive_project` always includes it.
+- `ExportRenderPreset` takes a folder and writes `<preset name>.xml` in it; given a path that does not exist, it creates a folder with that name. `ImportRenderPreset` given a folder created a preset named after the folder. The tools require an existing folder and an `.xml` file.
+- `ImportRenderPreset`, `ImportProject` and `RestoreProject` fail when the name is taken; the tools say so before calling Resolve.
+
+Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -94,7 +111,7 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 
 - Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`), normalize audio (`NormalizeAudioLevel`) and auto-align clips (`AutoAlignClips`).
 - Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
-- Interchange and project: import timelines from EDL, FCPXML, AAF or OTIO (`ImportTimelineFromFile`, `ImportIntoTimeline`), create, export, import and archive projects, save and load render presets.
+- Interchange and project (the main tools were added on December 2, 2026; these remain): DRT and ADL timeline imports, media pool bins from .drb files (`ImportFolderFromFile`), project settings presets, burn-in presets, cloud projects and databases.
 - Fusion and audio: add, import and list Fusion comps on an item, insert audio at the playhead.
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
 
@@ -110,6 +127,8 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 - The upstream write tools (`timelines.py`, `mediapool.py`, `render.py`) do not open a page. Decide whether they should, as the Edit and Color tools now do.
 - Whether the Edit tools still need to open the Edit page now that the transport crash is fixed. Opening it is harmless, but it moves the user off the page they were on.
 - Timelines are also items in the media pool folders. Check what `delete_media_pool_folders` and `move_media_pool_items` do with a folder that holds a timeline.
+- `export_timeline` checks whether the output exists with `bmd.fileexists`, but an FCPXML 1.10 export is a folder. Check what it does when that folder exists.
+- `import_timeline_file` with `importSourceClips: true` was tested only with a timeline whose item is a title. Test it with media clips, to see whether Resolve adds a second copy of a clip already in the media pool.
 - `trim_timeline_item` checks each linked item at its own edges, on the assumption that Resolve trims it by the same number of frames as the item. This was not tested with a linked item whose edges differ from the item's (audio that runs longer than the video, for example).
 
 ### Housekeeping

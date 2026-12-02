@@ -363,6 +363,19 @@ Replace the grade of one timeline item with the grade in a .drx file (a still ex
 | `gradeMode` | string | no | one of `no_keyframes`, `source_timecode`, `start_frames` | How keyframes are aligned (default no_keyframes). |
 | `allLayers` | boolean | no |  | Apply to every node-stack layer (default: active layer only). |
 
+### archive_project
+
+write, not idempotent
+
+Archive a project of the current project-manager folder (default: the open one, saved first) to a .dra folder with copies of its source media, like File > Media Management > Archive. Resolve 21.2 fails every archive made without the source media, so the media is always included; this can take long and use a lot of disk. Resolve adds to an existing archive without asking, so the tool refuses one. Returns {ok, project, path}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the new .dra archive folder. |
+| `name` | string | no | minLength 1; maxLength 200 | Project to archive (default: the open project). |
+| `renderCache` | boolean | no |  | Include the render cache (default false). |
+| `proxyMedia` | boolean | no |  | Include proxy media (default false). |
+
 ### copy_grade
 
 DESTRUCTIVE, not idempotent
@@ -408,6 +421,27 @@ Create a new media pool folder (bin) under a parent folder. The parent is a slas
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Name of the new folder. |
 | `parent` | string | no | maxLength 500 | Parent folder slash path (default: the root folder). |
+
+### create_project
+
+write, not idempotent
+
+Create a project in the current project-manager folder and open it. The open project is saved first. Returns {ok, project, previous, folder}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | Name of the new project; must not be in use in this folder. |
+| `mediaLocationPath` | string | no | minLength 1; maxLength 1000 | Optional absolute folder for the project's media. |
+
+### create_project_folder
+
+write, not idempotent
+
+Create a folder in the current project-manager folder. Returns {ok, folder, folders}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | New folder name. |
 
 ### create_timeline
 
@@ -494,6 +528,28 @@ Delete media pool folders with everything in them (the files on disk stay). A fo
 | `allowNonEmpty` | boolean | no |  | Also delete folders that hold clips or subfolders (default false). |
 | `allowInUse` | boolean | no |  | Also delete folders whose clips are used in timelines (default false). |
 
+### delete_project
+
+DESTRUCTIVE, not idempotent
+
+Delete a project from the current project-manager folder, with its timelines and media pool (the media files on disk stay). The open project cannot be deleted. Irreversible: export or archive the project first to keep a copy. Requires confirm:true after the user agreed. Returns {ok, deleted, projects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Exact project name. |
+
+### delete_project_folder
+
+DESTRUCTIVE, not idempotent
+
+Delete an empty folder of the current project-manager folder. A folder that holds projects or folders is refused. Requires confirm:true after the user agreed. Returns {ok, deleted, folders}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Folder name. |
+
 ### delete_render_job
 
 DESTRUCTIVE, not idempotent
@@ -504,6 +560,17 @@ Permanently remove one job from the render queue by id. Requires confirm=true; r
 |---|---|---|---|---|
 | `jobId` | string | yes | minLength 1; maxLength 100 | Render job id from get_render_status. |
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm the deletion. |
+
+### delete_render_preset
+
+DESTRUCTIVE, not idempotent
+
+Delete a render preset. Requires confirm:true after the user agreed. Opens the Deliver page and leaves it open. Returns {ok, deleted}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Exact render preset name. |
 
 ### delete_timeline_gaps
 
@@ -614,6 +681,29 @@ Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, o
 | `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path, e.g. C:/LUTs/shot1.cube. |
 | `size` | string | no | one of `17PTCUBE`, `33PTCUBE`, `65PTCUBE`, `PANASONICVLUT` | LUT size and type (default 33PTCUBE). |
 
+### export_project
+
+write, not idempotent
+
+Export a project of the current project-manager folder (default: the open one, saved first) to a .drp file. Resolve replaces an existing file without asking, so the tool refuses one. Returns {ok, project, path}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path ending in .drp. |
+| `name` | string | no | minLength 1; maxLength 200 | Project to export (default: the open project). |
+| `withStillsAndLUTs` | boolean | no |  | Include gallery stills and LUTs (default true). |
+
+### export_render_preset
+
+write, not idempotent
+
+Export a render preset to <folder>/<preset name>.xml; Resolve picks the file name. The folder must exist and the file must not. Returns {ok, preset, path}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | Exact render preset name. |
+| `folder` | string | yes | minLength 1; maxLength 1000 | Absolute path of an existing folder. |
+
 ### export_timeline
 
 DESTRUCTIVE, not idempotent
@@ -638,6 +728,23 @@ Grab a still of the frame under the playhead on the current timeline into the cu
 |---|---|---|---|---|
 | `label` | string | no | maxLength 200 | Label for the new still. |
 
+### import_aaf_into_timeline
+
+write, not idempotent
+
+Add the items of an AAF file to an existing timeline (default: current). Options follow Resolve's AAF import dialog. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, timeline, before, after} with the timeline's track and item counts.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .aaf file. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `importSourceClips` | boolean | no |  | Import the source clips into the media pool (default true). |
+| `ignoreFileExtensionsWhenMatching` | boolean | no |  | Default false. |
+| `linkToSourceCameraFiles` | boolean | no |  | Default false. |
+| `useSizingInfo` | boolean | no |  | Default false. |
+| `importMultiChannelAudioTracksAsLinkedGroups` | boolean | no |  | Default false. |
+| `insertAdditionalTracks` | boolean | no |  | Add tracks for the AAF items (default true). |
+
 ### import_media
 
 write, not idempotent
@@ -648,6 +755,41 @@ Import media files or folders from disk into the media pool (1 to 100 absolute p
 |---|---|---|---|---|
 | `paths` | array | yes | minItems 1; maxItems 100; items: string (maxLength 1000) | Absolute paths of files or folders to import. |
 | `folder` | string | no | maxLength 500 | Slash path to a media pool folder, e.g. "Master/B-roll" ("Master" or "/" is the root; a leading "Master/" is optional). Default: the current media pool folder. |
+
+### import_project
+
+write, not idempotent
+
+Import a .drp project file into the current project-manager folder without opening it. The name defaults to the file name and must not be in use. Returns {ok, project, projects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drp file. |
+| `name` | string | no | minLength 1; maxLength 200 | Name for the imported project (default: the file name). |
+
+### import_render_preset
+
+write, not idempotent
+
+Import a render preset from an .xml file made by export_render_preset or Resolve. Resolve also loads it into the render settings. It refuses a preset whose name is already in use. Opens the Deliver page and leaves it open. Returns {ok, added}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the preset .xml file. |
+
+### import_timeline_file
+
+write, not idempotent
+
+Create a timeline from an AAF, EDL, XML (Final Cut Pro 7 / Premiere), FCPXML or OTIO file. The file must exist and timelineName must be free: in Resolve 21.2 an import under a name that is already taken left Resolve in a broken state that crashed it on the next import. By default Resolve also imports the source clips into the media pool; with importSourceClips false it links the timeline to clips already in the media pool folders given in sourceClipsFolders. An FCPXML 1.10 export is a folder named *.fcpxml with Info.fcpxml inside; either path works. Titles and generators do not travel in AAF. Opens the Edit page and leaves it open. Returns {ok, timeline:{name, videoTracks, audioTracks, items, start, end}, current}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .aaf, .edl, .xml, .fcpxml or .otio file. |
+| `timelineName` | string | yes | minLength 1; maxLength 200 | Name of the new timeline; must not be in use. |
+| `importSourceClips` | boolean | no |  | Import the source clips into the media pool (default true). |
+| `sourceClipsPath` | string | no | minLength 1; maxLength 1000 | Absolute folder to search for source media Resolve cannot find. |
+| `sourceClipsFolders` | array | no | minItems 1; maxItems 50; items: string (maxLength 500) | Media pool folder slash paths to search for the clips when importSourceClips is false. |
 
 ### insert_timeline_element
 
@@ -727,6 +869,16 @@ Open a project by exact name from the current project-manager folder, saving the
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact project name. |
 
+### open_project_folder
+
+write, idempotent
+
+Move the project manager into a sub-folder of the current folder, to its parent ("..") or to the root ("/"). Other project tools (list_projects, open_project, create_project...) work in the current folder. Returns {ok, folder, projects, folders}; the root folder's name is "".
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `folder` | string | yes | minLength 1; maxLength 200 | Sub-folder name, ".." for the parent or "/" for the root. |
+
 ### relink_clips
 
 write, not idempotent
@@ -773,6 +925,17 @@ Reset every node of one timeline item's current grade (Resolve's Reset All Grade
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
 
+### restore_project
+
+write, not idempotent
+
+Restore a project from a .dra archive folder into the current project-manager folder without opening it. The name defaults to the archive folder name and must not be in use. Returns {ok, project, projects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .dra archive folder. |
+| `name` | string | no | minLength 1; maxLength 200 | Name for the restored project (default: the archive name). |
+
 ### save_project
 
 write, idempotent
@@ -780,6 +943,17 @@ write, idempotent
 Save the open DaVinci Resolve project now. Safe to repeat.
 
 No arguments.
+
+### save_render_preset
+
+write, not idempotent
+
+Save the current render settings (Deliver page) as a new render preset, or with replace:true update a preset that exists. Opens the Deliver page and leaves it open. Returns {ok, preset, replaced}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | Exact render preset name. |
+| `replace` | boolean | no |  | Update the existing preset of this name (default false). |
 
 ### set_clip_attributes
 
