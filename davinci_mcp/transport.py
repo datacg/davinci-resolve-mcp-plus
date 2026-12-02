@@ -25,6 +25,7 @@ PROFILES_DIR_DEFAULT = os.environ.get("DAVINCI_MCP_PROFILES_DIR") or None   # No
 CHUNK_BYTES = 48             # Windows port: keeps every request path under MAX_PATH (260)
 POLL_S = 0.015
 REREAD_S = 0.25              # Windows port: re-read Fusion.prefs this often even if its signature is unchanged
+LIVENESS_RETRY_S = 0.5       # Windows port: confirm a "bridge not running" verdict for this long before failing
 PING_TIMEOUT_S = 3.0
 BEAT_STALE_S = 45.0
 DEFAULT_TIMEOUT_S = 30.0
@@ -174,8 +175,22 @@ class BridgeClient:
         except ValueError:
             return None
 
-    def liveness(self) -> Dict[str, Any]:
-        """A cheap, no-request view: {running: bool, reason: str, session: dict|None, beat_age_s}."""
+    def liveness(self, confirm: bool = False, accept: Callable[[dict], bool] = None) -> Dict[str, Any]:
+        """A cheap, no-request view: {running: bool, reason: str, session: dict|None, beat_age_s}.
+
+        Windows port: a read that lands while Fusion rewrites Fusion.prefs can miss the session record.
+        With ``confirm`` a negative verdict (``accept(live)`` false; default: not running) is read again
+        for up to LIVENESS_RETRY_S before it is returned."""
+        accept = accept or (lambda live: live["running"])
+        live = self._liveness_once()
+        if confirm:
+            deadline = time.monotonic() + LIVENESS_RETRY_S
+            while not accept(live) and time.monotonic() < deadline:
+                time.sleep(0.05)
+                live = self._liveness_once()
+        return live
+
+    def _liveness_once(self) -> Dict[str, Any]:
         keys = self.read_keys()
         sess = None
         raw = keys.get("CMCP_Session", "")
@@ -271,11 +286,8 @@ class BridgeClient:
         timeout = max(1.0, min(float(timeout), MAX_TIMEOUT_S))
         with self._lock, self._process_lock(self):
             if precheck:
-                live = self.liveness()
-                if not live["running"] and live["reason"] != "no bridge session recorded" and \
-                        live["reason"] != "bridge heartbeat is %d s old" % int(live["beat_age_s"] or 0):
-                    raise BridgeNotRunning(BRIDGE_NOT_RUNNING)
-                if live["session"] is None:
+                live = self.liveness(confirm=True, accept=_callable)
+                if not _callable(live):
                     raise BridgeNotRunning(BRIDGE_NOT_RUNNING)
             req_id = self._new_id()
             payload = luafmt.build_request(req_id, op, int(time.time()), code=code, args=args,
@@ -313,6 +325,14 @@ class BridgeClient:
             return bool(env.get("ok"))
         except BridgeError:
             return False
+
+
+def _callable(live: dict) -> bool:
+    """Whether a request may be sent: a session exists and is running, or only its heartbeat is stale
+    (the bridge may be busy with a long request from another server)."""
+    if live["session"] is None:
+        return False
+    return live["running"] or live["reason"] == "bridge heartbeat is %d s old" % int(live["beat_age_s"] or 0)
 
 
 def _pid_alive(pid: int) -> bool:
