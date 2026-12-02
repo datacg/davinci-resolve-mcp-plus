@@ -44,6 +44,14 @@ Describe a color group: its pre-clip and post-clip grades (nodes with label, col
 | `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### get_database_info
+
+read-only, idempotent
+
+Report the database in use and every database added to Resolve (type Disk or PostgreSQL, name, and IP address for PostgreSQL). Switching databases is not offered: it closes the open project. Returns {current:{type, name, ip}, databases:[{type, name, ip}]}.
+
+No arguments.
+
 ### get_item_effects
 
 read-only, idempotent
@@ -205,6 +213,14 @@ List the clips and subfolders of one media pool folder. Address nested folders w
 | `folder` | string | no | maxLength 500 | Slash path to a media pool folder, e.g. "Master/B-roll" ("Master" or "/" is the root; a leading "Master/" is optional). Default: the root folder. |
 | `offset` | integer | no | min 0 | Clips to skip (default 0). |
 | `limit` | integer | no | min 1; max 200 | Maximum clips to return (default 50). |
+
+### list_project_presets
+
+read-only, idempotent
+
+List the project settings presets (File > Project Settings > Presets) with their timeline resolution. "Current Project" and "System Config" are built into Resolve (builtIn true). Presets belong to the user, not to the project. Returns {presets:[{name, width, height, builtIn}]}.
+
+No arguments.
 
 ### list_projects
 
@@ -431,6 +447,17 @@ Replace the grade of one timeline item with the grade in a .drx file (a still ex
 | `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drx file. |
 | `gradeMode` | string | no | one of `no_keyframes`, `source_timecode`, `start_frames` | How keyframes are aligned (default no_keyframes). |
 | `allLayers` | boolean | no |  | Apply to every node-stack layer (default: active layer only). |
+
+### apply_project_preset
+
+DESTRUCTIVE, not idempotent
+
+Load a project settings preset into the open project. This replaces the project's settings (timeline resolution, color science, and every other setting the preset holds) at once, and Resolve has no Undo for it. Requires confirm:true after the user agreed. Returns {ok, preset, width, height} with the project's timeline resolution read back.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Exact project settings preset name (see list_project_presets). |
 
 ### archive_project
 
@@ -701,6 +728,17 @@ Delete an empty folder of the current project-manager folder. A folder that hold
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
 | `name` | string | yes | minLength 1; maxLength 200 | Folder name. |
 
+### delete_project_preset
+
+DESTRUCTIVE, not idempotent
+
+Delete a project settings preset. Projects that used it keep their settings. The built-in presets cannot be deleted. Irreversible. Requires confirm:true after the user agreed. Returns {ok, deleted, presets}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Exact project settings preset name (see list_project_presets). |
+
 ### delete_render_job
 
 DESTRUCTIVE, not idempotent
@@ -867,6 +905,17 @@ Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, o
 | `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path, e.g. C:/LUTs/shot1.cube. |
 | `size` | string | no | one of `17PTCUBE`, `33PTCUBE`, `65PTCUBE`, `PANASONICVLUT` | LUT size and type (default 33PTCUBE). |
 
+### export_media_pool_folder
+
+write, not idempotent
+
+Export a media pool folder (bin) with its clips, subfolders and timelines to a .drb file, like File > Export > Bin. The file must not exist yet (Resolve would replace it). Clips are references to the media files, which are not copied. Resolve 21.2 exports the media pool's current folder whatever folder it is called on, so the tool makes the folder current for the export and then restores the previous one. Returns {ok, folder, path}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `folder` | string | yes | maxLength 500 | Slash path of the folder to export, e.g. "Master/B-roll". |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the new .drb file. |
+
 ### export_project
 
 write, not idempotent
@@ -878,6 +927,17 @@ Export a project of the current project-manager folder (default: the open one, s
 | `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path ending in .drp. |
 | `name` | string | no | minLength 1; maxLength 200 | Project to export (default: the open project). |
 | `withStillsAndLUTs` | boolean | no |  | Include gallery stills and LUTs (default true). |
+
+### export_project_preset
+
+write, not idempotent
+
+Export a project settings preset to an .xml file. The file must not exist yet (Resolve would replace it). Returns {ok, preset, path}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | Exact project settings preset name (see list_project_presets). |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the new .xml file. |
 
 ### export_render_preset
 
@@ -965,6 +1025,16 @@ Add the items of an AAF file to an existing timeline (default: current). Options
 | `importMultiChannelAudioTracksAsLinkedGroups` | boolean | no |  | Default false. |
 | `insertAdditionalTracks` | boolean | no |  | Add tracks for the AAF items (default true). |
 
+### import_drt_timeline
+
+write, not idempotent
+
+Create a timeline from a DaVinci Resolve timeline file (.drt, from export_timeline or File > Export > Timeline). Resolve names the new timeline after the file, not after the timeline inside it, so the file name (without .drt) must not be a timeline name in use: an import under a taken name crashed Resolve 21.2 in earlier tests. The timeline links to clips already in the media pool. Opens the Edit page and leaves it open. Returns {ok, timeline:{name, videoTracks, audioTracks, items}, current}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drt file. |
+
 ### import_gallery_stills
 
 write, not idempotent
@@ -1003,6 +1073,18 @@ Import media files or folders from disk into the media pool (1 to 100 absolute p
 | `paths` | array | yes | minItems 1; maxItems 100; items: string (maxLength 1000) | Absolute paths of files or folders to import. |
 | `folder` | string | no | maxLength 500 | Slash path to a media pool folder, e.g. "Master/B-roll" ("Master" or "/" is the root; a leading "Master/" is optional). Default: the current media pool folder. |
 
+### import_media_pool_folder
+
+write, not idempotent
+
+Import the folders of a .drb file (from export_media_pool_folder or File > Export > Bin) into a media pool folder (default: the root). Resolve adds them even when a folder of the same name exists, and adds their clips again on every import. Clips and timelines at the top level of an exported root folder did not come back in the tests, only its subfolders. Timelines in the file keep their names, which must be free. Opens the Media page and leaves it open. Returns {ok, into, added:[folder path], timelines:[name]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drb file. |
+| `into` | string | no | maxLength 500 | Folder that receives the imported folders (default: the root). |
+| `sourceClipsPath` | string | no | minLength 1; maxLength 1000 | Absolute folder to search for media Resolve cannot find. |
+
 ### import_project
 
 write, not idempotent
@@ -1013,6 +1095,17 @@ Import a .drp project file into the current project-manager folder without openi
 |---|---|---|---|---|
 | `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drp file. |
 | `name` | string | no | minLength 1; maxLength 200 | Name for the imported project (default: the file name). |
+
+### import_project_preset
+
+write, not idempotent
+
+Import a project settings preset from an .xml file (as written by export_project_preset). The preset is named name, or after the file name when name is left out; that name must be free. Returns {ok, preset, presets}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .xml preset file. |
+| `name` | string | no | minLength 1; maxLength 200 | Name for the imported preset (default: the file name). |
 
 ### import_render_preset
 
@@ -1253,6 +1346,17 @@ write, idempotent
 Save the open DaVinci Resolve project now. Safe to repeat.
 
 No arguments.
+
+### save_project_preset
+
+write, not idempotent
+
+Save the open project's settings as a project settings preset. A new name makes a new preset; to overwrite a preset that exists, pass replace:true. The built-in presets cannot be overwritten. Returns {ok, preset, replaced, presets}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | yes | minLength 1; maxLength 200 | Preset name. |
+| `replace` | boolean | no |  | Overwrite the preset with this name if it exists (default false). |
 
 ### save_render_preset
 
