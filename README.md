@@ -1,6 +1,6 @@
 # davinci-resolve-mcp-plus
 
-![Diagram: Claude talks to the MCP server (Python), which sends Lua to the bridge inside DaVinci Resolve; 137 tools for the Edit, Color, Fusion, Audio, Media Pool, and Render areas, on Windows and macOS, free edition supported](docs/cover.png)
+![Diagram: Claude talks to the MCP server (Python), which sends Lua to the bridge inside DaVinci Resolve; 137 tools for the Edit, Color, Fusion, Audio, Media Pool, and Render areas, on Windows and macOS, free edition supported](docs/cover.jpg)
 
 [![test](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml/badge.svg)](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml)
 
