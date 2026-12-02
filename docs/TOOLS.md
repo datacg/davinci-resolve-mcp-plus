@@ -158,7 +158,7 @@ Describe a timeline (default: current): name, start/current timecode, frames, fr
 
 read-only, idempotent
 
-Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, timing, unused media before and after the edit points (handles, used by trim_timeline_item), speed, clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and generators may expose no properties. Returns {timeline, track, index, name, ...}.
+Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, timing, unused media before and after the edit points (handles, used by trim_timeline_item), speed, clip color, flags, enabled state, its own markers (frames in the source media, counted from its first frame) and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and generators may expose no properties. Returns {timeline, track, index, name, ...}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -341,7 +341,7 @@ Add an empty Fusion composition (MediaIn to MediaOut) to one timeline item; Reso
 
 write, not idempotent
 
-Add a marker to one timeline item (it travels with the clip). The frame is counted the way Resolve counts item markers: an offset inside the clip's source, so check an existing marker's frame with get_timeline_item when unsure. Fails if a marker already exists there. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, frame, color, name}.
+Add a marker to one timeline item (it travels with the clip). Resolve counts item marker frames in the source media from its first frame, not from the start of the item: on an item that starts 10 frames into its media, frame 10 is the item's first frame. The frame must fall in the part of the media the item shows (sourceStartFrame to sourceEndFrame - 1 in get_timeline_item); Resolve would accept a frame outside it and leave the marker hidden, or move it to the media's last frame. Fails if a marker already exists there. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, frame, timelineFrame, color, name}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -350,7 +350,7 @@ Add a marker to one timeline item (it travels with the clip). The frame is count
 | `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
 | `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
-| `frame` | integer | yes | min 0 | Frame offset inside the item for the marker. |
+| `frame` | integer | yes | min 0 | Source media frame for the marker, counted from the media's first frame. |
 | `color` | string | yes | one of `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Marker color. |
 | `markerName` | string | no | maxLength 200 | Marker name (default empty). |
 | `note` | string | no | maxLength 2000 | Marker note (default empty). |
@@ -723,7 +723,7 @@ Delete markers from a timeline (default: current) by exactly one of frame (absol
 
 DESTRUCTIVE, not idempotent
 
-Delete clips from the media pool (the files on disk stay). A clip used in a timeline is refused unless allowInUse is true: Resolve then keeps the timeline items but cuts them off from their source clip. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{name, id, folder, usage}]}.
+Delete clips from the media pool (the files on disk stay). A clip used in a timeline is refused unless allowInUse is true: Resolve then keeps the timeline items but cuts them off from their source clip. Timelines are media pool items too, and deleting one deletes the timeline; that needs allowTimelines. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{name, id, folder, usage}], timelines:[name]}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -732,12 +732,13 @@ Delete clips from the media pool (the files on disk stay). A clip used in a time
 | `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
 | `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
 | `allowInUse` | boolean | no |  | Also delete clips used in timelines (default false). |
+| `allowTimelines` | boolean | no |  | Also delete timelines given in clips (default false). |
 
 ### delete_media_pool_folders
 
 DESTRUCTIVE, not idempotent
 
-Delete media pool folders with everything in them (the files on disk stay). A folder that holds clips or subfolders is refused unless allowNonEmpty is true, and one with clips used in timelines also needs allowInUse. The root folder cannot be deleted. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{folder, clips, inUse}]}.
+Delete media pool folders with everything in them (the files on disk stay). A folder that holds clips or subfolders is refused unless allowNonEmpty is true, and one with clips used in timelines also needs allowInUse. A folder that holds a timeline also needs allowTimelines, because Resolve deletes the timeline with the folder. The root folder cannot be deleted. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{folder, clips, inUse, timelines}]}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -745,6 +746,7 @@ Delete media pool folders with everything in them (the files on disk stay). A fo
 | `folders` | array | yes | minItems 1; maxItems 50; items: string (maxLength 500) | Slash paths of the folders to delete. |
 | `allowNonEmpty` | boolean | no |  | Also delete folders that hold clips or subfolders (default false). |
 | `allowInUse` | boolean | no |  | Also delete folders whose clips are used in timelines (default false). |
+| `allowTimelines` | boolean | no |  | Also delete folders that hold timelines, and those timelines (default false). |
 
 ### delete_project
 
@@ -816,7 +818,7 @@ Close the gaps of a timeline (default: current): the spans, including any before
 
 DESTRUCTIVE, not idempotent
 
-Delete items from one track by their 1-based positions as returned by get_timeline_items (up to 50). Pass expectedNames (same order) so the delete is refused if the track changed since you listed it. Non-ripple: leaves gaps. Irreversible except via Resolve's own Undo. Requires confirm:true after the user agreed. Returns {ok, deleted, remaining}.
+Delete items from one track by their 1-based positions as returned by get_timeline_items (up to 50). Pass expectedNames (same order) so the delete is refused if the track changed since you listed it. Non-ripple: leaves gaps. Resolve 21.2 deletes items only on the current timeline, so the named timeline becomes the current one (switchedToTimeline in the result). Irreversible except via Resolve's own Undo. Requires confirm:true after the user agreed. Returns {ok, deleted, remaining, switchedToTimeline?}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1017,7 +1019,7 @@ Save a grid of frames as one image, to look at a timeline, an item or a media po
 
 DESTRUCTIVE, not idempotent
 
-Export a timeline (default: current) to an interchange file at an absolute path (AAF, EDL, FCPXML, OTIO, DRT, CSV, ALE, HDR/Dolby Vision metadata). The parent folder must exist and the file name may not start with a dot. An existing file is replaced only with overwrite:true AND confirm:true, after the user agreed. Returns {ok, path, type}.
+Export a timeline (default: current) to an interchange file at an absolute path (AAF, EDL, FCPXML, OTIO, DRT, CSV, ALE, HDR/Dolby Vision metadata). The parent folder must exist and the file name may not start with a dot. An existing file is replaced only with overwrite:true AND confirm:true, after the user agreed. An FCPXML 1.10 export is a folder named like the path, with Info.fcpxml inside; Resolve cannot replace one that exists, so choose a new name for it. Returns {ok, path, type}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1161,7 +1163,7 @@ Import a render preset from an .xml file made by export_render_preset or Resolve
 
 write, not idempotent
 
-Create a timeline from an AAF, EDL, XML (Final Cut Pro 7 / Premiere), FCPXML or OTIO file. The file must exist and timelineName must be free: in Resolve 21.2 an import under a name that is already taken left Resolve in a broken state that crashed it on the next import. By default Resolve also imports the source clips into the media pool; with importSourceClips false it links the timeline to clips already in the media pool folders given in sourceClipsFolders. An FCPXML 1.10 export is a folder named *.fcpxml with Info.fcpxml inside; either path works. Titles and generators do not travel in AAF. Opens the Edit page and leaves it open. Returns {ok, timeline:{name, videoTracks, audioTracks, items, start, end}, current}.
+Create a timeline from an AAF, EDL, XML (Final Cut Pro 7 / Premiere), FCPXML or OTIO file. The file must exist and timelineName must be free: in Resolve 21.2 an import under a name that is already taken left Resolve in a broken state that crashed it on the next import. By default Resolve also imports the source clips into the media pool's current folder, even clips that are already in the media pool, which makes second copies; with importSourceClips false it links the timeline to clips already in the media pool folders given in sourceClipsFolders. An FCPXML 1.10 export is a folder named *.fcpxml with Info.fcpxml inside; either path works. Titles and generators do not travel in AAF. Opens the Edit page and leaves it open. Returns {ok, timeline:{name, videoTracks, audioTracks, items, start, end}, current}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1812,7 +1814,7 @@ No arguments.
 
 write, not idempotent
 
-Trim the start and/or end of one timeline item. trimStart and trimEnd are frames: positive shortens the item at that edge, negative extends it into unused media (see handles in get_timeline_item). The other clips do not move, so shortening leaves a gap; extending onto another clip is refused because Resolve would overwrite it. Linked items (for example the clip's audio) are trimmed too unless updateLinked is false. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, before, after}.
+Trim the start and/or end of one timeline item. trimStart and trimEnd are frames: positive shortens the item at that edge, negative extends it into unused media (see handles in get_timeline_item). The other clips do not move, so shortening leaves a gap; extending onto another clip is refused because Resolve would overwrite it. Linked items (for example the clip's audio) are trimmed too unless updateLinked is false. Resolve gives a linked item the same offset into its media as the item, not the same change, so a linked item whose edge differs from the item's would jump to the item's new edge; that trim is refused (trim the linked item on its own, or pass updateLinked:false). The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, before, after}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|

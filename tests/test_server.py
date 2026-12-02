@@ -6,6 +6,7 @@ Python 3.9 compatible, standard library only.
 import atexit
 import json
 import os
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -268,6 +269,10 @@ class DispatcherTests(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 8, "error": {"code": -1, "message": "x"}}))
 
 
+# The server targets the system Python; on Windows there is none at /usr/bin, so use the running one.
+PYTHON = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+
+
 class ProcessTests(unittest.TestCase):
     def test_stdio_roundtrip(self):
         lines = [
@@ -278,7 +283,7 @@ class ProcessTests(unittest.TestCase):
         ]
         stdin = "".join(json.dumps(m) + "\n" for m in lines).encode("utf-8")
         proc = subprocess.run(
-            ["/usr/bin/python3", os.path.join(ROOT, "server.py")],
+            [PYTHON, os.path.join(ROOT, "server.py")],
             input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
         out = [json.loads(line) for line in proc.stdout.decode("utf-8").splitlines() if line.strip()]

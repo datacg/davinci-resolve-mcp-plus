@@ -119,7 +119,9 @@ _etool(
     "item at that edge, negative extends it into unused media (see handles in get_timeline_item). The other "
     "clips do not move, so shortening leaves a gap; extending onto another clip is refused because Resolve "
     "would overwrite it. Linked items (for example the clip's audio) are trimmed too unless updateLinked is "
-    "false. Returns {ok, item, before, after}.",
+    "false. Resolve gives a linked item the same offset into its media as the item, not the same change, so "
+    "a linked item whose edge differs from the item's would jump to the item's new edge; that trim is "
+    "refused (trim the linked item on its own, or pass updateLinked:false). Returns {ok, item, before, after}.",
     _item_schema({"trimStart": {"type": "integer", "minimum": -100000, "maximum": 100000,
                                 "description": "Frames to remove (+) or add (-) at the start."},
                   "trimEnd": {"type": "integer", "minimum": -100000, "maximum": 100000,
@@ -142,6 +144,19 @@ if (e - de) - (s + ds) < 1 then fail("The trim would leave less than one frame."
 local linked = (args.updateLinked == false) and {} or linked_of(it)
 local skip = { [it:GetUniqueId()] = true }
 for _, x in ipairs(linked) do skip[x:GetUniqueId()] = true end
+-- Resolve sets the linked items' offset to the item's new offset, so their edges must match the item's first.
+for _, x in ipairs(linked) do
+  local tt, ti = track_of(x)
+  local where = "'" .. tostring(x:GetName()) .. "' on " .. tostring(tt) .. " " .. tostring(ti)
+  if ds ~= 0 and (x:GetStart() ~= s or (x:GetLeftOffset() or 0) ~= before.handles.left) then
+    fail("Linked item " .. where .. " starts at " .. x:GetStart() .. ", not at this item's start " .. s .. "; Resolve would move its "
+         .. "start to this item's new start, not by " .. ds .. " frame(s). Trim it on its own, or pass updateLinked:false.")
+  end
+  if de ~= 0 and (x:GetEnd() ~= e or (x:GetRightOffset() or 0) ~= before.handles.right) then
+    fail("Linked item " .. where .. " ends at " .. x:GetEnd() .. ", not at this item's end " .. e .. "; Resolve would move its "
+         .. "end to this item's new end, not by " .. de .. " frame(s). Trim it on its own, or pass updateLinked:false.")
+  end
+end
 local function check(x)
   local tt, ti = track_of(x)
   if ds < 0 then refuse_overlaps(overlaps(tl, tt, ti, x:GetStart() + ds, x:GetStart(), skip), "Extending the start") end

@@ -6,7 +6,7 @@ import unittest
 from davinci_mcp.tools import TOOLS, ToolError, validate_args
 from davinci_mcp.tools import render  # noqa: F401  (registers the tools)
 
-FUSCRIPT = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript"
+from tests.fuscript import FUSCRIPT
 NAMES = {
     "get_render_status": "read", "list_render_options": "read", "add_render_job": "write",
     "start_render": "write", "stop_render": "write", "delete_render_job": "destructive",
@@ -59,7 +59,7 @@ class RenderToolsTest(unittest.TestCase):
             with self.assertRaises(ToolError):
                 validate_args(name, a, TOOLS[name].input_schema)
 
-    @unittest.skipUnless(os.path.exists(FUSCRIPT), "fuscript not installed")
+    @unittest.skipUnless(FUSCRIPT, "fuscript not installed")
     def test_lua_compiles(self):
         for name in NAMES:
             code = TOOLS[name].lua
@@ -68,7 +68,7 @@ class RenderToolsTest(unittest.TestCase):
                 fh.write(code)
             try:
                 out = subprocess.run(
-                    [FUSCRIPT, "-l", "lua", "-x", "assert(loadfile('%s')); print('ok')" % fh.name],
+                    [FUSCRIPT, "-l", "lua", "-x", "assert(loadfile('%s')); print('ok')" % fh.name.replace("\\", "/")],
                     capture_output=True, text=True, timeout=60)
             finally:
                 os.unlink(fh.name)

@@ -80,8 +80,9 @@ _itool(
     "Create a timeline from an AAF, EDL, XML (Final Cut Pro 7 / Premiere), FCPXML or OTIO file. The file "
     "must exist and timelineName must be free: in Resolve 21.2 an import under a name that is already taken "
     "left Resolve in a broken state that crashed it on the next import. By default Resolve also imports the "
-    "source clips into the media pool; with importSourceClips false it links the timeline to clips already in "
-    "the media pool folders given in sourceClipsFolders. An FCPXML 1.10 export is a folder named *.fcpxml with "
+    "source clips into the media pool's current folder, even clips that are already in the media pool, which "
+    "makes second copies; with importSourceClips false it links the timeline to clips already in the media "
+    "pool folders given in sourceClipsFolders. An FCPXML 1.10 export is a folder named *.fcpxml with "
     "Info.fcpxml inside; either path works. Titles and generators do not travel in AAF. Returns {ok, timeline:{name, videoTracks, "
     "audioTracks, items, start, end}, current}.",
     _schema({"path": dict(_ABS, description="Absolute path of the .aaf, .edl, .xml, .fcpxml or .otio file."),

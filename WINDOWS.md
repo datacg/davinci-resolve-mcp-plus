@@ -14,6 +14,8 @@ Port of the Lua-bridge MCP for DaVinci Resolve to Windows, tested on Resolve 21.
 - `_lua.py`: `is_abs()` accepts `C:/`, `C:\` and UNC paths. `import_media` and `export_timeline` accepted only paths that start with `/`, which rejected every Windows path.
 - `transport.py`, `tools/status.py`: the same partial read could miss the bridge's session record, so a call or `resolve_status` reported "bridge not running" while the bridge was up. A "not running" verdict is now read again for up to 0.5 s before it counts.
 - `transport.py`, `bridge/Claude_MCP_Bridge.lua`: the client no longer removes a request folder as soon as it reads the answer. The bridge lists that folder with `MediaStorage:GetSubFolderList`, and Resolve 21.2 crashed three times when the folder was removed right after a request that switched pages. Each time, Resolve's log (`ResolveDebug.txt`) showed `Path <inbox>\<id> not found` for that same request just before the crash dump; the id carries the time of the request, which matched the crash. Folders now stay for 30 seconds (`LINGER_S`) and later calls remove them. The bridge keeps two generations of the ids it has handled, so it never runs a request that is still on disk again. After the change, 40 requests that each switched pages and moved a clip, the full test of the new tools, and 80 calls that alternated Color and Edit tools ran without a crash.
+- `tools/timelines.py`: `delete_timeline_items` makes its timeline the current one first, because `DeleteClips` fails on any other, and `export_timeline` refuses a folder at the path (an FCPXML 1.10 bundle). See "Checked on Resolve 21.2".
+- `tests/`: the Lua compile and bridge round-trip tests find `fuscript` on Windows too, and the macOS-only checks in `test_install.py` and `test_server.py` are skipped or adapted there. See Tests.
 
 ## Tools added in this fork
 
@@ -178,6 +180,20 @@ What Resolve 21.2 does, and how the tools handle it:
 
 Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange_more.py`, `import_media_pool_folder` opens the Media page and `import_drt_timeline` the Edit page; the preset, database and bin export tools do not switch pages. In `audio_more.py`, the clip mapping and sync tools open the Media page and `set_item_audio_mapping` the Fairlight page. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
+## Checked on Resolve 21.2
+
+The "To check" items below were tested live on Resolve 21.2.0.6 free on December 2, 2026, in a separate test project that was deleted afterwards.
+
+- Item markers: `AddMarker` on a timeline item counts frames in the source media from its first frame, not from the start of the item, and the marker stays on that media frame when the item is trimmed. A frame past the media's end was moved to its last frame, and a frame outside the part the item shows was accepted and left hidden. `add_item_marker` now refuses a frame outside the shown part and also returns the marker's timeline frame.
+- `add_marker`, `delete_markers` and `export_timeline` work on a timeline that is not the current one. `DeleteClips` does not: `delete_timeline_items` failed there, and now makes the timeline current first and reports `switchedToTimeline`.
+- `GrabStill` switches Resolve to the Color page. `ExportStills` and `ImportStills` work from the Edit page and leave it open. `ExportLUT` fails outside the Color page, as before. Four rounds of these calls, four failed `ExportLUT` calls included, left Resolve responsive.
+- `copy_grade` copies the grade of the source's current version into each target's current version. It does not copy color versions, so two versions with the same name in the source do not matter.
+- Resolve itself refuses to delete the version in use, local or remote (`DeleteVersionByName` returns false). The check in `delete_color_version` only gives a clearer message.
+- Timelines are media pool items. Moving a folder that holds one works. Deleting such a folder, or the timeline's media pool item, deletes the timeline, and its usage count is 0, so `delete_media_pool_folders` with `allowNonEmpty` deleted a timeline in the test. Both delete tools now find timelines through `Timeline:GetMediaPoolItem()` and need `allowTimelines: true` for them.
+- An FCPXML 1.10 export over an existing bundle folder fails even with `overwrite`. `export_timeline` now refuses an existing folder at the path.
+- `ImportTimelineFromFile` with `importSourceClips` (the default) adds the source clips to the media pool's current folder again, even when they are there already. The `import_timeline_file` description says so.
+- With `updateLinked`, `SetLeftOffset` and `SetRightOffset` give the linked items the same offset into their media as the item, not the same change. A video item that ended 10 frames before its audio was trimmed by 5 frames, and the audio lost 15. `trim_timeline_item` now refuses a linked trim when a linked item's edge differs from the item's.
+
 ## Pending work
 
 Recorded on December 2, 2026. Each item is open until a pull request closes it.
@@ -194,20 +210,9 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 
 ### To check
 
-- `add_item_marker`: the marker frame is an offset that Resolve counts inside the item. A marker at frame 5 was added and read back as frame 5, but its position in the clip was not checked against the source frames.
-- The upstream timeline tools (`add_marker`, `delete_markers`, `delete_timeline_items`, `export_timeline`) do not switch to the timeline they edit. Check whether they have the same current-timeline limit as the track edits.
-- The Lua compile tests of the upstream modules look only for the macOS `fuscript`, so they are skipped on Windows. `tests/test_tools_editing.py` also looks for `C:\Program Files\Blackmagic Design\DaVinci Resolve\fuscript.exe`. Use the same lookup in the other test files.
-- Three upstream tests assume macOS and fail on Windows (see Tests below).
 - `apply_arri_cdl_lut` in DaVinci Resolve Studio, which was not available for the tests.
-- Whether other Color-page calls (for example `GrabStill` or `ExportStills`) also fail outside the Color page in a way that leaves Resolve unstable. `grab_still` and `grab_all_stills` already open the Color page; `export_gallery_stills` and `import_gallery_stills` worked from the Edit page in the tests.
-- `copy_grade` copies the grade; check whether it also copies color versions, and how it behaves when the source has two versions with the same name (made before this fork refused duplicates).
-- `delete_color_version` refuses the version in use by reading `GetCurrentVersion`; check that this also holds for remote versions, and what Resolve does without that guard.
 - The upstream write tools (`timelines.py`, `mediapool.py`, `render.py`) do not open a page. Decide whether they should, as the Edit and Color tools now do.
 - Whether the Edit tools still need to open the Edit page now that the transport crash is fixed. Opening it is harmless, but it moves the user off the page they were on.
-- Timelines are also items in the media pool folders. Check what `delete_media_pool_folders` and `move_media_pool_items` do with a folder that holds a timeline.
-- `export_timeline` checks whether the output exists with `bmd.fileexists`, but an FCPXML 1.10 export is a folder. Check what it does when that folder exists.
-- `import_timeline_file` with `importSourceClips: true` was tested only with a timeline whose item is a title. Test it with media clips, to see whether Resolve adds a second copy of a clip already in the media pool.
-- `trim_timeline_item` checks each linked item at its own edges, on the assumption that Resolve trims it by the same number of frames as the item. This was not tested with a linked item whose edges differ from the item's (audio that runs longer than the video, for example).
 
 ### Housekeeping
 
@@ -231,4 +236,4 @@ Register the server with `<python> -I ~\mcp\resolve-mcp\app\server.py`. Restart 
 
 ## Tests
 
-Three upstream tests assume macOS and fail on Windows: the Unix 0700 modes in `test_install.py` and `/usr/bin/python3` in `test_server.py`. The rest pass.
+All tests pass on Windows. The Lua compile tests and the bridge round-trip tests find `fuscript` in the Windows install too (`tests/fuscript.py`), and the round-trip harness lists folders with `dir` on Windows. `test_server.py` runs the server with the running Python when `/usr/bin/python3` does not exist, and `test_install.py` skips the Unix 0700 mode checks on Windows, which does not apply them.
