@@ -5,8 +5,9 @@ Requests become a folder of hex-named subfolders under ``STATE_DIR/inbox/<id>/``
 them with ``fu:SetData``. One request in flight at a time. Python 3.9 compatible, stdlib only.
 """
 
-import fcntl
+import ctypes
 import json
+import msvcrt
 import os
 import random
 import shutil
@@ -19,9 +20,9 @@ from typing import Any, Callable, Dict, Optional
 from . import luafmt, prefs
 
 STATE_DIR_DEFAULT = os.environ.get("DAVINCI_MCP_STATE_DIR") or os.path.expanduser(
-    "~/Library/Application Support/Blackmagic Design/DaVinci Resolve/ClaudeMCP")
+    r"~\mcp\resolve-mcp\state")   # Windows port: private folder, never %TEMP%
 PROFILES_DIR_DEFAULT = os.environ.get("DAVINCI_MCP_PROFILES_DIR") or None   # None -> prefs.PROFILES_DIR
-CHUNK_BYTES = 120            # 240 hex chars + "NNNN-" prefix stays well under the 255-byte name limit
+CHUNK_BYTES = 48             # Windows port: keeps every request path under MAX_PATH (260)
 POLL_S = 0.015
 PING_TIMEOUT_S = 3.0
 BEAT_STALE_S = 45.0
@@ -123,11 +124,12 @@ class BridgeClient:
             self.fh = None
 
         def __enter__(self):
-            self.fh = open(self.client.lock_path, "a")
+            self.fh = open(self.client.lock_path, "a+")
             deadline = time.monotonic() + LOCK_WAIT_S
             while True:
                 try:
-                    fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.fh.seek(0)
+                    msvcrt.locking(self.fh.fileno(), msvcrt.LK_NBLCK, 1)   # Windows port
                     return self
                 except OSError:
                     if time.monotonic() >= deadline:
@@ -139,7 +141,10 @@ class BridgeClient:
         def __exit__(self, *exc):
             if self.fh is not None:
                 try:
-                    fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+                    self.fh.seek(0)
+                    msvcrt.locking(self.fh.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
                 finally:
                     self.fh.close()
                     self.fh = None
@@ -305,15 +310,18 @@ class BridgeClient:
 
 
 def _pid_alive(pid: int) -> bool:
+    # Windows port: os.kill(pid, 0) would TERMINATE the process on Windows, so query it instead.
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.GetLastError() == 5          # access denied -> exists
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+        code = ctypes.c_ulong()
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+            return True
+        return code.value == 259                   # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(h)
 
 
 def _base36(n: int) -> str:

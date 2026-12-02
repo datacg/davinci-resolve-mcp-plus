@@ -13,16 +13,17 @@ STATUS_DESCRIPTION = (
     "project open) and call this again."
 )
 
-_RESOLVE_PROCESS = "DaVinci Resolve.app/Contents/MacOS/Resolve"
+_RESOLVE_PROCESS = "Resolve.exe"   # Windows port
 
 
 def _resolve_running():
     try:
-        out = subprocess.run(["pgrep", "-f", _RESOLVE_PROCESS], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, timeout=5)
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + _RESOLVE_PROCESS, "/NH", "/FO", "CSV"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
+                             universal_newlines=True, creationflags=0x08000000)
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.returncode == 0 and bool(out.stdout.strip())
+    return out.returncode == 0 and _RESOLVE_PROCESS.lower() in (out.stdout or "").lower()
 
 
 @register("resolve_status", STATUS_DESCRIPTION, {"type": "object", "properties": {}, "additionalProperties": False},

@@ -509,8 +509,11 @@ local function start()
     set_data(st, "CMCP_Session", session_json(st, "error", { error = err }))
     return nil, err
   end
-  st.inbox = st.state_dir .. "/inbox"
-  st.pending = st.inbox .. "/PENDING"
+  -- Windows port: MediaStorage:GetSubFolderList returns nothing for "/"-separated paths on Windows,
+  -- so a backslash state dir keeps backslashes throughout.
+  local sep = st.state_dir:find("\\", 1, true) and "\\" or "/"
+  st.inbox = st.state_dir .. sep .. "inbox"
+  st.pending = st.inbox .. sep .. "PENDING"
   st.pid = tonumber(bmd_call("getpid")) or -1
   local uuid = bmd_call("createuuid")
   if type(uuid) == "string" then uuid = uuid:gsub("[^%w]", ""):lower() end

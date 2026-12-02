@@ -6,7 +6,8 @@ from typing import Dict, List, Optional
 
 from .tools import ToolError
 
-DOCS_DIR = "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting"
+DOCS_DIR = os.path.join(os.environ.get("PROGRAMDATA", r"C:\ProgramData"),
+                        "Blackmagic Design", "DaVinci Resolve", "Support", "Developer", "Scripting")  # Windows port
 PYI_NAME = "DaVinciResolveScript.pyi"
 README_NAME = "README.md"
 DOC_MAX = 600
