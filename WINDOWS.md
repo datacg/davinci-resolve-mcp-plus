@@ -66,7 +66,23 @@ What Resolve 21.2 does, and how the tools handle it:
 - `ExportFrame` replaces an existing file. `export_frame` refuses one.
 - Without ripple, `SetSpeed` keeps the item's length and changes how much media it shows. With ripple, the media range stays and the length changes.
 
-Every write tool in `editing.py`, `edit_extras.py` and `color.py` now opens the page of its feature (Edit or Color) and leaves it open. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`media_extras.py` adds 8 tools for the media pool, tested on Resolve 21.2.0.6 free:
+
+- `set_clip_metadata` (Metadata panel fields such as Comments, Scene and Take, and clip properties such as Data Level) and `set_clip_attributes` (name, clip color, flags).
+- `move_media_pool_items` (clips and folders into another folder).
+- `delete_media_pool_clips` and `delete_media_pool_folders`, which need `confirm: true`.
+- `relink_clips` (find the files again in a folder on disk) and `set_clip_proxy` (link or unlink a proxy file).
+- `export_clip_metadata` (CSV, like File > Export Metadata From).
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `SetMetadata` rejects the whole table when one key is unknown, and the success flag of `SetClipProperty` cannot be trusted. `set_clip_metadata` writes one key at a time, reads each one back and lists the rest in `notApplied`.
+- `DeleteClips` deletes a clip that a timeline uses and leaves the timeline items without a source clip. The delete tools read the clip property `Usage` and refuse clips in use unless `allowInUse` is true.
+- `RelinkClips` also searches subfolders and reports success even when it finds nothing. `relink_clips` returns each clip's path and online status before and after.
+- `ExportMetadata` writes the CSV in UTF-16.
+- `MoveFolders` was not tried with a folder moved into itself or into one of its subfolders; `move_media_pool_items` refuses that before calling Resolve.
+
+Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -78,7 +94,6 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 
 - Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`), normalize audio (`NormalizeAudioLevel`) and auto-align clips (`AutoAlignClips`).
 - Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
-- Media pool: write metadata and clip properties (`SetMetadata`, `SetClipProperty`), move clips between folders, delete clips and folders, relink offline media, link proxies.
 - Interchange and project: import timelines from EDL, FCPXML, AAF or OTIO (`ImportTimelineFromFile`, `ImportIntoTimeline`), create, export, import and archive projects, save and load render presets.
 - Fusion and audio: add, import and list Fusion comps on an item, insert audio at the playhead.
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
@@ -94,6 +109,7 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 - `delete_color_version` refuses the version in use by reading `GetCurrentVersion`; check that this also holds for remote versions, and what Resolve does without that guard.
 - The upstream write tools (`timelines.py`, `mediapool.py`, `render.py`) do not open a page. Decide whether they should, as the Edit and Color tools now do.
 - Whether the Edit tools still need to open the Edit page now that the transport crash is fixed. Opening it is harmless, but it moves the user off the page they were on.
+- Timelines are also items in the media pool folders. Check what `delete_media_pool_folders` and `move_media_pool_items` do with a folder that holds a timeline.
 - `trim_timeline_item` checks each linked item at its own edges, on the assumption that Resolve trims it by the same number of frames as the item. This was not tested with a linked item whose edges differ from the item's (audio that runs longer than the video, for example).
 
 ### Housekeeping

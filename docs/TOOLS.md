@@ -467,6 +467,33 @@ Delete markers from a timeline (default: current) by exactly one of frame (absol
 | `color` | string | no | one of `All`, `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Delete all markers of this color, or "All" for every marker. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### delete_media_pool_clips
+
+DESTRUCTIVE, not idempotent
+
+Delete clips from the media pool (the files on disk stay). A clip used in a timeline is refused unless allowInUse is true: Resolve then keeps the timeline items but cuts them off from their source clip. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{name, id, folder, usage}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `clips` | array | yes | minItems 1; maxItems 200 | Clips to delete, each by id (preferred) or name. |
+| `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `allowInUse` | boolean | no |  | Also delete clips used in timelines (default false). |
+
+### delete_media_pool_folders
+
+DESTRUCTIVE, not idempotent
+
+Delete media pool folders with everything in them (the files on disk stay). A folder that holds clips or subfolders is refused unless allowNonEmpty is true, and one with clips used in timelines also needs allowInUse. The root folder cannot be deleted. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Media page and leaves it open. Returns {ok, deleted:[{folder, clips, inUse}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `folders` | array | yes | minItems 1; maxItems 50; items: string (maxLength 500) | Slash paths of the folders to delete. |
+| `allowNonEmpty` | boolean | no |  | Also delete folders that hold clips or subfolders (default false). |
+| `allowInUse` | boolean | no |  | Also delete folders whose clips are used in timelines (default false). |
+
 ### delete_render_job
 
 DESTRUCTIVE, not idempotent
@@ -529,6 +556,19 @@ Duplicate a timeline (default: current) under a new name, for example before ris
 |---|---|---|---|---|
 | `newName` | string | yes | minLength 1; maxLength 200 | Name for the copy. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### export_clip_metadata
+
+write, not idempotent
+
+Write the metadata of media pool clips (default: every clip in the pool) to a CSV file, the same file as Resolve's File > Export Metadata From. Resolve writes it in UTF-16. The folder must exist and the file must not. Returns {ok, path, clips}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path ending in .csv. |
+| `clips` | array | no | minItems 1; maxItems 200 | Clips to export, each by id (preferred) or name (default: all). |
+| `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
 
 ### export_frame
 
@@ -636,6 +676,20 @@ Link timeline items (for example a video clip and separately recorded audio) so 
 | `linked` | boolean | yes |  | Link (true) or unlink (false). |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### move_media_pool_items
+
+write, not idempotent
+
+Move media pool clips and/or folders into another folder. Clips keep their place in timelines. A folder cannot move into itself or one of its subfolders, and the root folder cannot move. Opens the Media page and leaves it open. Returns {ok, to, clips:[{name, id, folder}], folders:[path]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `clips` | array | no | minItems 1; maxItems 200 | Clips to move, each by id (preferred) or name. |
+| `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `folders` | array | no | minItems 1; maxItems 100; items: string (maxLength 500) | Slash paths of folders to move. |
+| `to` | string | yes | maxLength 500 | Destination folder slash path. |
+
 ### move_timeline_items
 
 write, not idempotent
@@ -672,6 +726,19 @@ Open a project by exact name from the current project-manager folder, saving the
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact project name. |
+
+### relink_clips
+
+write, not idempotent
+
+Reconnect media pool clips to their files in a folder on disk, for example after the media moved. Resolve looks for files with the same names in the folder and its subfolders. Opens the Media page and leaves it open. Returns {ok, clips:[{name, id, before:{path, status}, after:{path, status}}]}; check after.status and after.path, because Resolve reports success even when it found nothing.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `clips` | array | yes | minItems 1; maxItems 200 | Clips to relink, each by id (preferred) or name. |
+| `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `folderPath` | string | yes | minLength 1; maxLength 1000 | Absolute path of the folder to search. |
 
 ### remove_item_effect
 
@@ -713,6 +780,46 @@ write, idempotent
 Save the open DaVinci Resolve project now. Safe to repeat.
 
 No arguments.
+
+### set_clip_attributes
+
+write, not idempotent
+
+Rename one media pool clip, set or clear its clip color, clear flags (one color or "All") and add flags. Clearing runs before adding. Timeline items made from the clip keep their own names. Opens the Media page and leaves it open. Returns {ok, clip, clipColor, flags}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `newName` | string | no | minLength 1; maxLength 200 | New clip name. |
+| `clipColor` | string | no | one of `None`, `Orange`, `Apricot`, `Yellow`, `Lime`, `Olive`, `Green`, `Teal`, `Navy`, `Blue`, `Purple`, `Violet`, `Pink`, `Tan`, `Beige`, `Brown`, `Chocolate` | Clip color, or "None" to clear it. |
+| `clearFlags` | string | no | one of `All`, `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Remove flags of this color, or "All". |
+| `addFlags` | array | no | maxItems 16; items: string (one of `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream`) | Flag colors to add. |
+
+### set_clip_metadata
+
+write, idempotent
+
+Write metadata fields (Comments, Description, Keywords, Scene, Shot, Take and the other fields of Resolve's Metadata panel) and clip properties (for example PAR, Super Scale, Data Level) of one media pool clip. Values are strings, as Resolve stores them. Each key is written on its own and read back, because Resolve refuses a whole batch for one unknown key and its success flag for properties is not reliable; keys that did not take are listed in notApplied. Read the current values with get_clip_properties. Opens the Media page and leaves it open. Returns {ok, clip, applied, notApplied}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `metadata` | object | no |  | Metadata field -> new value (string). |
+| `properties` | object | no |  | Clip property -> new value (string). |
+
+### set_clip_proxy
+
+write, idempotent
+
+Link a proxy file (a lighter copy for smooth editing) to one media pool clip, or unlink its proxy with proxyPath "". The proxy must have the same length as the clip. Opens the Media page and leaves it open. Returns {ok, clip, proxy, proxyPath}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `proxyPath` | string | yes | maxLength 1000 | Absolute path of the proxy file, or "" to unlink the proxy. |
 
 ### set_color_version
 
