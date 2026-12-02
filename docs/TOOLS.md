@@ -420,6 +420,23 @@ Archive a project of the current project-manager folder (default: the open one, 
 | `renderCache` | boolean | no |  | Include the render cache (default false). |
 | `proxyMedia` | boolean | no |  | Include proxy media (default false). |
 
+### auto_align_clips
+
+write, not idempotent
+
+Line up clips on different tracks by timecode or by audio waveform, like the clip menu's Auto Align Clips. With waveform, waveformTrack picks the audio channel to compare (a number, "mix" or "automatic"; default 1). The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, using, items:[{name, track, before, after}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `items` | array | yes | minItems 2; maxItems 50 | Items to align (on different tracks). |
+| `items[].trackType` | string | yes | one of `video`, `audio` | Track type. |
+| `items[].trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `items[].itemIndex` | integer | yes | min 1 | 1-based item position. |
+| `items[].expectedName` | string | no | maxLength 500 | Item name; refused on mismatch. |
+| `using` | string | no | one of `timecode`, `waveform` | Default timecode. |
+| `waveformTrack` | string | no | maxLength 10 | Channel number, "mix" or "automatic" (waveform only). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### copy_grade
 
 DESTRUCTIVE, not idempotent
@@ -740,6 +757,25 @@ Export stills from a gallery album (default: the current one) to an existing fol
 | `album` | string | no | maxLength 200 | Album name (default: the current album). |
 | `stillIndexes` | array | no | minItems 1; maxItems 200; items: integer (min 1) | 1-based stills to export (default all). |
 
+### export_item_frame
+
+write, not idempotent
+
+Save one frame of a timeline item as a still image, as Resolve renders it with the item's effects and grade. offset counts frames from the item's first frame (0-based). region crops to part of the frame (fractions 0 to 1; .png and .jpg only). Returns {ok, path, item, offset, width, height}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `offset` | integer | yes | min 0 | 0-based frame offset from the item's start. |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path ending in .png, .jpg or .tif; the folder must exist and the file must not. |
+| `maxDimension` | integer | no | min 16; max 16384 | Longest edge in pixels (default: full size). |
+| `quality` | integer | no | min 1; max 100 | JPEG quality (default 100). |
+| `region` | object | no |  | Part of the frame to save, as fractions of its width and height. |
+
 ### export_item_fusion_comp
 
 write, not idempotent
@@ -794,6 +830,29 @@ Export a render preset to <folder>/<preset name>.xml; Resolve picks the file nam
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact render preset name. |
 | `folder` | string | yes | minLength 1; maxLength 1000 | Absolute path of an existing folder. |
+
+### export_thumbnails
+
+write, not idempotent
+
+Save a grid of frames as one image, to look at a timeline, an item or a media pool clip at a glance. source is "timeline" (frame in the timeline's own numbering), "item" (frame = offset from the item's start; give the item address) or "clip" (frame = offset into the clip; give clipName or clipId). Each cell shows its label (default: the frame number). Cells fill left to right, top to bottom, and maxDimension caps the whole grid. Returns {ok, path, columns, rows, width, height, cellWidth, cellHeight}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `source` | string | yes | one of `timeline`, `item`, `clip` | What to take frames from. |
+| `frames` | array | yes | minItems 1; maxItems 100 | Frames for the cells, in order. |
+| `frames[].frame` | integer | yes | min 0 | Frame (see source). |
+| `frames[].label` | string | no | maxLength 100 | Cell label. |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path ending in .png, .jpg or .tif; the folder must exist and the file must not. |
+| `maxDimension` | integer | no | min 16; max 16384 | Longest edge in pixels (default: full size). |
+| `quality` | integer | no | min 1; max 100 | JPEG quality (default 100). |
+| `trackType` | string | no | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | no | min 1 | 1-based track number. |
+| `itemIndex` | integer | no | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `clipName` | string | no | maxLength 500 | Media pool clip name (source clip). |
+| `clipId` | string | no | maxLength 100 | Media pool clip unique id (source clip). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
 ### export_timeline
 
@@ -1036,6 +1095,27 @@ Remove one effect from a timeline item, with its settings. Pass expectedId from 
 | `expectedId` | string | no | maxLength 500 | Effect id from get_item_effects; the call is refused if the effect there has another id. |
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
 
+### remove_silence
+
+DESTRUCTIVE, not idempotent
+
+Cut the silent parts out of one audio item and close the gaps (ripple). Resolve ripples every unlocked track, so by default the tool locks the other tracks for the call and only this track changes; allTracks:true lets the cut run through every track (video included). Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, before, after} with the track's items.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `threshold` | number | no | min -100; max 10 | Silence level in dB (default -25). |
+| `minimumToStrip` | integer | no | min 1 | Shortest silence to cut, in frames (default: one second). |
+| `preHead` | integer | no | min 0 | Frames kept before each sound (default 0). |
+| `postTail` | integer | no | min 0 | Frames kept after each sound (default 0). |
+| `crossFade` | boolean | no |  | Add cross-fades at the cuts (default false). |
+| `allTracks` | boolean | no |  | Let the ripple cut every unlocked track (default false). |
+
 ### reset_item_grade
 
 DESTRUCTIVE, not idempotent
@@ -1183,6 +1263,22 @@ Enable or disable one effect of a timeline item, or move it to another position 
 | `expectedId` | string | no | maxLength 500 | Effect id from get_item_effects; the call is refused if the effect there has another id. |
 | `enabled` | boolean | no |  | Enable (true) or disable (false) the effect. |
 | `newIndex` | integer | no | min 1 | New 1-based position. |
+
+### set_item_fades
+
+write, idempotent
+
+Set the fade-in and/or fade-out length, in frames, of a timeline item's video or audio fader (0 removes it). The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, fadeIn, fadeOut}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `fadeIn` | integer | no | min 0 | Fade-in length in frames. |
+| `fadeOut` | integer | no | min 0 | Fade-out length in frames. |
 
 ### set_item_fusion_comp
 
@@ -1358,6 +1454,21 @@ Rename, enable/disable or lock/unlock one track of a timeline (default: current)
 | `enabled` | boolean | no |  | Enable (true) or disable (false) the track. |
 | `locked` | boolean | no |  | Lock (true) or unlock (false) the track. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### set_transition_duration
+
+write, idempotent
+
+Change the length, in frames, of a transition on a track (address it like an item; get_timeline_items lists transitions). Resolve shortens it to the media available around the edit, so the result reports the length it took. The alignment cannot be changed through the API; set it when adding the transition. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, transition, duration, alignment, start, end}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `duration` | integer | yes | min 1; max 10000 | New length in frames. |
 
 ### start_render
 
