@@ -104,7 +104,7 @@ end
 need_file(path)
 local e = ext(path)
 if not has({ "aaf", "edl", "xml", "fcpxml", "otio" }, e) then
-  fail("Use an .aaf, .edl, .xml, .fcpxml or .otio file (DRT and ADL imports are not offered).")
+  fail("Use an .aaf, .edl, .xml, .fcpxml or .otio file (for .drt use import_drt_timeline; ADL is not offered).")
 end
 if has(timeline_names(), args.timelineName) then
   fail("A timeline named '" .. args.timelineName .. "' already exists; choose another name.")

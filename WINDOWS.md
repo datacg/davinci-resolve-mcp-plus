@@ -148,7 +148,23 @@ What Resolve 21.2 does, and how the tools handle it:
 - `SetNodeCacheMode` fails on the node graphs of a color group and works on a clip's graph, so `set_color_group_node` has no cache mode.
 - `ApplyArriCdlLut` on an ARRI ALEXA 35 clip (ARRIRAW, LogC4) put "LUT: Camera LUT" and a saturation tool on node 1, and the image changed from LogC to Rec.709. In the free edition, frames rendered after that carry a "DaVinci Resolve Studio" watermark, so `apply_arri_cdl_lut` calls `require_studio()` and refuses in the free edition. The tool was only tested in the free edition, where it refuses; the success path was tested with `run_lua`. On a clip that is not ARRI media, `ApplyArriCdlLut` returned true and changed nothing.
 
-Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`interchange_more.py` adds 10 more tools for presets, bins and databases, tested on Resolve 21.2.0.6 free:
+
+- `list_project_presets`, `apply_project_preset` (needs `confirm: true`), `save_project_preset`, `delete_project_preset` (needs `confirm: true`), `export_project_preset` and `import_project_preset` for project settings presets.
+- `export_media_pool_folder` and `import_media_pool_folder` for bins as `.drb` files.
+- `import_drt_timeline` for DaVinci Resolve timeline files (`.drt`).
+- `get_database_info`, which reports the database in use and the list.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- Project settings presets belong to the user, not to the project: a preset saved in one project shows in every project. `SetProjectSettingsPreset` replaces the project's settings at once, with no Undo, so `apply_project_preset` needs `confirm: true`. "Current Project" and "System Config" are built in; the tools refuse to overwrite or delete them.
+- `ExportProjectSettingsPreset` and `Folder:Export` replace an existing file, and `Folder:Export` adds `.drb` to a name without it. The export tools refuse an existing file and need the right extension.
+- `Folder:Export` exports the media pool's current folder, whatever folder it is called on. With the root folder current, a bin export held the whole media pool. `export_media_pool_folder` makes the folder current for the export and then restores the previous one.
+- `ImportFolderFromFile` imports into the current folder, adds a folder even when one with the same name exists, and adds its clips again on every import. A timeline inside the file comes in under its own name; the media pool item and the timeline inside a `.drb` can have different names. `import_media_pool_folder` reads both names from the file (a zip) before calling Resolve and refuses a name that is in use, since a timeline import under a taken name crashed Resolve before. Clips and timelines at the top level of an exported root folder did not come back, only its subfolders.
+- `ImportTimelineFromFile` names a timeline from a `.drt` after the file, not after the timeline inside it, and links it to clips already in the media pool. `import_drt_timeline` refuses a file whose name is a timeline name in use.
+- Resolve does not export ADL, so ADL import was not tested and is not offered. `GetBurnInPresetList` returned an empty list and the API cannot create a burn-in preset, so the burn-in preset calls were not tested either.
+
+Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange_more.py`, `import_media_pool_folder` opens the Media page and `import_drt_timeline` the Edit page; the preset, database and bin export tools do not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -160,7 +176,7 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 
 - Edit page (the main tools were added on December 2, 2026; these remain): a transition's alignment, which `SetProperty` refuses in 21.2, and scene cut detection (`DetectSceneCuts`, Studio).
 - Color page: all the tools are written. The API cannot add, delete or connect nodes, or delete albums.
-- Interchange and project (the main tools were added on December 2, 2026; these remain): DRT and ADL timeline imports, media pool bins from .drb files (`ImportFolderFromFile`), project settings presets, burn-in presets, cloud projects and databases.
+- Interchange and project (the main tools were added on December 2, 2026; these remain): ADL timeline imports (Resolve does not export ADL, so there was no file to test), burn-in presets (none exist and the API cannot create one), cloud projects (they need a cloud account) and switching databases (`SetCurrentDatabase` closes the open project).
 - Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), sync audio to video (`AutoSyncAudio`), Fairlight presets, audio mapping, and Voice Isolation (Studio).
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
 
