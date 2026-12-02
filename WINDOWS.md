@@ -116,7 +116,19 @@ What Resolve 21.2 does, and how the tools handle it:
 - `NormalizeAudioLevel` with EBU R128, YouTube and the other named loudness standards uses the standard's own target and ignores `targetLoudness`; only the ITU-R BS.1770 modes use it. `normalize_audio` refuses a target that would be ignored.
 - `InsertAudioToCurrentTrackAtPlayhead` returned false in every test, from the Edit and the Fairlight page, so there is no tool for it.
 
-Every write tool in `editing.py`, `edit_extras.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`edit_more.py` adds 6 more tools for the Edit page, tested on Resolve 21.2.0.6 free:
+
+- `export_item_frame` (one frame of an item, or part of it) and `export_thumbnails` (a labeled grid of frames from a timeline, an item or a media pool clip). Both write image files that can be opened to look at the edit.
+- `set_item_fades`, `set_transition_duration` and `auto_align_clips` (by timecode or audio waveform).
+- `remove_silence`, which needs `confirm: true`.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `RippleDeleteSilence` ripples every unlocked track, so the silent ranges of one audio clip are also cut out of the video and the other audio tracks. `remove_silence` locks the other tracks for the call and unlocks them after; `allTracks: true` keeps Resolve's behavior. It can leave a piece one frame long at the end of the clip.
+- `SetProperty("TransitionDuration")` works and Resolve shortens the transition to the media around the edit; `set_transition_duration` reports the length it took. `SetProperty("TransitionAlignment")` fails for every value tried, so alignment can only be chosen in `add_transition`.
+- `DetectSceneCuts` was left out: scene cut detection is a Studio feature and could open the upgrade dialog, which blocks the bridge.
+
+Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -126,7 +138,7 @@ Recorded on December 2, 2026. Each item is open until a pull request closes it.
 
 The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer folder) has these, and `run_lua` is the only way to reach them today:
 
-- Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`) and auto-align clips (`AutoAlignClips`).
+- Edit page (the main tools were added on December 2, 2026; these remain): a transition's alignment, which `SetProperty` refuses in 21.2, and scene cut detection (`DetectSceneCuts`, Studio).
 - Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
 - Interchange and project (the main tools were added on December 2, 2026; these remain): DRT and ADL timeline imports, media pool bins from .drb files (`ImportFolderFromFile`), project settings presets, burn-in presets, cloud projects and databases.
 - Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), sync audio to video (`AutoSyncAudio`), Fairlight presets, audio mapping, and Voice Isolation (Studio).
