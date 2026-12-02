@@ -23,16 +23,6 @@ local function need_node(g, n)
   if n > count then fail("Node " .. n .. " does not exist; the item has " .. count .. " node(s).") end
 end
 local function vtype(name) if name == "remote" then return 1 end return 0 end
--- Resolve 21.2: ExportLUT fails outside the Color page, and a failed ExportLUT leaves Resolve in a state
--- where the next CopyGrades crashes it. Run such calls on the Color page and go back afterwards.
-local function on_page(page, fn)
-  local prev = resolve:GetCurrentPage()
-  if prev ~= page and not resolve:OpenPage(page) then fail("Resolve could not open the " .. page .. " page.") end
-  local ok, res = pcall(fn)
-  if prev and prev ~= page then resolve:OpenPage(prev) end
-  if not ok then error(res, 0) end
-  return res
-end
 local function has_version(it, name, vt)
   for _, n in ipairs(it:GetVersionNameList(vt) or {}) do if n == name then return true end end
   return false
@@ -45,9 +35,11 @@ end
 '''
 
 
-def _ctool(name, description, schema, annotations, lua, timeout=30):
-    # _tool prepends editing._HELPERS; add the graph helpers that follow it here.
-    _tool(name, description, schema, annotations, lua=_HELPERS[len(_EDIT_HELPERS):] + lua, timeout=timeout)
+def _ctool(name, description, schema, annotations, lua, timeout=30, page=None):
+    # _tool prepends editing._HELPERS; add the graph helpers that follow it here. The helpers stay outside
+    # the tool's own code, after the open_page call that _tool adds for page tools.
+    _tool(name, description, schema, annotations, lua=lua, timeout=timeout, page=page,
+          helpers=_HELPERS[len(_EDIT_HELPERS):])
 
 
 def _item_schema(extra=None, required=None):
@@ -92,7 +84,7 @@ _ctool(
                   "lutPath": {"type": "string", "maxLength": 1000,
                               "description": "LUT file path (absolute or relative to the LUT folders); \"\" removes it."}},
                  ["node", "lutPath"]),
-    WRITE_IDEMPOTENT, lua=r'''
+    WRITE_IDEMPOTENT, page="color", lua=r'''
 local tl, it = need_item(args, true)
 local g = need_graph(it)
 need_node(g, args.node)
@@ -120,7 +112,7 @@ _ctool(
                   "saturation": {"type": "number", "minimum": 0, "maximum": 4,
                                  "description": "Saturation (1.0 = unchanged)."}},
                  ["node"]),
-    WRITE_IDEMPOTENT, lua=r'''
+    WRITE_IDEMPOTENT, page="color", lua=r'''
 if not (args.slope or args.offset or args.power or args.saturation) then
   fail("Give at least one of slope, offset, power or saturation.")
 end
@@ -153,7 +145,7 @@ _ctool(
                             "description": "Node color, or \"None\" to clear it."},
                   "enabled": {"type": "boolean", "description": "Enable (true) or bypass (false) the node."}},
                  ["node"]),
-    WRITE_IDEMPOTENT, lua=r'''
+    WRITE_IDEMPOTENT, page="color", lua=r'''
 if args.label == nil and args.color == nil and args.enabled == nil then
   fail("Give at least one of label, color or enabled.")
 end
@@ -186,17 +178,14 @@ _ctool(
                                 "description": "How keyframes are aligned (default no_keyframes)."},
                   "allLayers": {"type": "boolean", "description": "Apply to every node-stack layer (default: active layer only)."}},
                  ["confirm", "path"]),
-    DESTRUCTIVE, lua=r'''
+    DESTRUCTIVE, page="color", lua=r'''
 if not is_abs(args.path) then fail("Path must be absolute.") end
 if not args.path:lower():match("%.drx$") then fail("The file must be a .drx grade.") end
 if not bmd.fileexists(args.path) then fail("File not found: " .. args.path .. ".") end
 local tl, it = need_item(args, true)
 local modes = { no_keyframes = 0, source_timecode = 1, start_frames = 2 }
 local g = need_graph(it)
--- ApplyGradeFromDRX switches Resolve to the Color page; on_page puts the previous page back.
-local ok = on_page("color", function()
-  return g:ApplyGradeFromDRX(args.path, modes[args.gradeMode or "no_keyframes"], args.allLayers or false)
-end)
+local ok = g:ApplyGradeFromDRX(args.path, modes[args.gradeMode or "no_keyframes"], args.allLayers or false)
 if not ok then fail("Resolve could not apply the grade from " .. args.path .. ".") end
 -- The old Graph object is invalid after ApplyGradeFromDRX; fetch it again.
 return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), nodeCount = need_graph(it):GetNumNodes() })
@@ -219,7 +208,7 @@ _ctool(
                                             "expectedName": {"type": "string", "maxLength": 500,
                                                              "description": "Item name; refused on mismatch."}}}}},
                  ["confirm", "targets"]),
-    DESTRUCTIVE, lua=r'''
+    DESTRUCTIVE, page="color", lua=r'''
 local tl, it = need_item(args, true)
 local list, names = {}, {}
 for _, t in ipairs(args.targets) do
@@ -239,7 +228,7 @@ _ctool(
     "Reset every node of one timeline item's current grade (Resolve's Reset All Grades and Nodes). The "
     "grade is lost except through Resolve's Undo or a color version. Requires confirm:true after the user "
     "agreed. Returns {ok, item, nodeCount}.",
-    _item_schema({"confirm": _CONFIRM}, ["confirm"]), DESTRUCTIVE, lua=r'''
+    _item_schema({"confirm": _CONFIRM}, ["confirm"]), DESTRUCTIVE, page="color", lua=r'''
 local tl, it = need_item(args, true)
 if not need_graph(it):ResetAllGrades() then fail("Resolve could not reset the grade.") end
 return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), nodeCount = need_graph(it):GetNumNodes() })
@@ -256,7 +245,7 @@ _ctool(
                   "newName": {"type": "string", "minLength": 1, "maxLength": 200, "description": "New name (rename only)."},
                   "versionType": _VERSION_TYPE},
                  ["action", "name"]),
-    WRITE, lua=r'''
+    WRITE, page="color", lua=r'''
 if (args.action == "rename") ~= (args.newName ~= nil) then fail("newName is required for rename and only for rename.") end
 local tl, it = need_item(args, true)
 local vt = vtype(args.versionType)
@@ -285,7 +274,7 @@ _ctool(
                   "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Version to delete."},
                   "versionType": _VERSION_TYPE},
                  ["confirm", "name"]),
-    DESTRUCTIVE, lua=r'''
+    DESTRUCTIVE, page="color", lua=r'''
 local tl, it = need_item(args, true)
 local vt = vtype(args.versionType)
 local cur = it:GetCurrentVersion() or {}
@@ -301,13 +290,13 @@ return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), de
 _ctool(
     "export_item_lut",
     "Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, or Panasonic VLUT). The "
-    "folder must exist and the file must not. Resolve exports LUTs only from the Color page, so the tool "
-    "opens it for the export and then returns to the page that was open. Returns {ok, item, path, size}.",
+    "folder must exist and the file must not. Resolve exports LUTs only from the Color page. "
+    "Returns {ok, item, path, size}.",
     _item_schema({"path": dict(_ABS_PATH, description="Absolute output path, e.g. C:/LUTs/shot1.cube."),
                   "size": {"type": "string", "enum": ["17PTCUBE", "33PTCUBE", "65PTCUBE", "PANASONICVLUT"],
                            "description": "LUT size and type (default 33PTCUBE)."}},
                  ["path"]),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="color", lua=r'''
 if not is_abs(args.path) then fail("Path must be absolute.") end
 local parent = parent_dir(args.path)
 if not parent or not bmd.direxists(parent) then fail("Folder does not exist: " .. tostring(parent) .. ".") end
@@ -316,7 +305,9 @@ local size = args.size or "33PTCUBE"
 local kind = resolve["EXPORT_LUT_" .. size]
 if kind == nil then fail("This Resolve build has no LUT export type " .. size .. ".") end
 local tl, it = need_item(args, true)
-local ok = on_page("color", function() return it:ExportLUT(kind, args.path) end)
+-- Resolve 21.2: ExportLUT fails outside the Color page, and after a failed ExportLUT the next CopyGrades
+-- crashes Resolve. This tool opens the Color page first (open_page).
+local ok = it:ExportLUT(kind, args.path)
 if not ok or not bmd.fileexists(args.path) then fail("Resolve could not export the LUT to " .. args.path .. ".") end
 return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), path = args.path, size = size })
 ''')
@@ -354,12 +345,11 @@ return { current = curName, count = #out, albums = out }
 _ctool(
     "grab_still",
     "Grab a still of the frame under the playhead on the current timeline into the current gallery album "
-    "(move the playhead first with set_timecode). Optionally label it. The Color page is opened for the "
-    "grab and the previous page restored. Returns {ok, album, index, label}.",
+    "(move the playhead first with set_timecode). Optionally label it. Returns {ok, album, index, label}.",
     _schema({"label": {"type": "string", "maxLength": 200, "description": "Label for the new still."}}),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="color", lua=r'''
 local tl = need_timeline(nil)
-local still = on_page("color", function() return tl:GrabStill() end)
+local still = tl:GrabStill()
 if not still then fail("Resolve could not grab a still (is there a video clip under the playhead?).") end
 local gal = need_project():GetGallery()
 local album = gal and gal:GetCurrentStillAlbum()
@@ -388,7 +378,7 @@ _ctool(
              "stillIndexes": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "integer", "minimum": 1},
                               "description": "1-based stills to export (default all)."}},
             ["folder", "filePrefix", "format"]),
-    WRITE, timeout=120, lua=r'''
+    WRITE, timeout=120, page="color", lua=r'''
 if not is_abs(args.folder) then fail("Folder must be an absolute path.") end
 if not bmd.direxists(args.folder) then fail("Folder does not exist: " .. args.folder .. ".") end
 local gal = need_project():GetGallery()
@@ -444,7 +434,7 @@ _ctool(
                             "description": "Color group name, or \"None\" to remove the item from its group."},
                   "create": {"type": "boolean", "description": "Create the group if it does not exist (default false)."}},
                  ["group"]),
-    WRITE, lua=r'''
+    WRITE, page="color", lua=r'''
 local tl, it = need_item(args, true)
 local p = need_project()
 if args.group == "None" then

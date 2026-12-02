@@ -488,14 +488,20 @@ end
 
 -- Start / loop ---------------------------------------------------------------------------------------
 
+-- Two generations of handled ids: the client leaves a handled request folder in place for a while
+-- (see LINGER_S in transport.py), so forgetting every id at once could run such a request again.
 local function remember(st, name)
-  if st.seen_n >= SEEN_MAX then st.seen = {}; st.seen_n = 0 end
+  if st.seen_n >= SEEN_MAX then st.seen_old = st.seen; st.seen = {}; st.seen_n = 0 end
   st.seen[name] = true
   st.seen_n = st.seen_n + 1
 end
 
+local function was_seen(st, name)
+  return st.seen[name] == true or (st.seen_old ~= nil and st.seen_old[name] == true)
+end
+
 local function start()
-  local st = { started = wall(), requests = 0, seen = {}, seen_n = 0 }
+  local st = { started = wall(), requests = 0, seen = {}, seen_old = {}, seen_n = 0 }
   local err
   st.fusion, err = acquire_fusion()
   if not st.fusion then return nil, err end
@@ -549,7 +555,7 @@ local function scan(st)
   if not ok or type(list) ~= "table" then return nil end
   for _, dir in ipairs(list) do
     local name = basename(dir)
-    if valid_id(name) and not st.seen[name] then
+    if valid_id(name) and not was_seen(st, name) then
       remember(st, name)
       local okh, action = pcall(handle, st, name, dir)
       if not okh then

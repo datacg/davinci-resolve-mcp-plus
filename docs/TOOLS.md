@@ -17,6 +17,20 @@ Get the properties, metadata and marker count of one media pool clip, found by i
 | `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
 | `id` | string | no | maxLength 100 | Clip unique id from list_media_pool. |
 
+### get_item_effects
+
+read-only, idempotent
+
+List the effects applied to one timeline item, per category, with the 1-based index, id, name and enabled state that set_item_effect and remove_item_effect take. Returns {timeline, item, effects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### get_item_grade
 
 read-only, idempotent
@@ -71,7 +85,7 @@ Describe a timeline (default: current): name, start/current timecode, frames, fr
 
 read-only, idempotent
 
-Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, timing, clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and generators may expose no properties. Returns {timeline, track, index, name, ...}.
+Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, timing, unused media before and after the edit points (handles, used by trim_timeline_item), speed, clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and generators may expose no properties. Returns {timeline, track, index, name, ...}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -114,6 +128,20 @@ read-only, idempotent
 List the color groups of the current project and, for the current timeline, how many clips each has. Returns {count, groups:[{name, clipCount}]}.
 
 No arguments.
+
+### list_effects
+
+read-only, idempotent
+
+List the effects Resolve can apply to timeline items (Fusion effects, OpenFX such as Resolve FX, and audio effects), with the category and id that add_item_effect takes. Filter by media type, category or a case-insensitive text in the name or id. Some Resolve FX need DaVinci Resolve Studio. Returns {total, offset, truncated, effects:[{category, id, name}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `mediaType` | string | no | one of `video`, `photo`, `audio` | Effects for this media type (default video). |
+| `category` | string | no | one of `fusion`, `ofx`, `audio` | Only this category. |
+| `query` | string | no | maxLength 100 | Text to look for in the name or id. |
+| `offset` | integer | no | min 0 | Effects to skip (default 0). |
+| `limit` | integer | no | min 1; max 200 | Max effects (default 50). |
 
 ### list_gallery_stills
 
@@ -198,11 +226,27 @@ Search Blackmagic's shipped DaVinci Resolve scripting API reference (method sign
 
 These tools change Resolve or the project. Tools marked DESTRUCTIVE need `confirm: true`.
 
+### add_item_effect
+
+write, not idempotent
+
+Apply an effect to one timeline item; category and id come from list_effects (for example ofx and "Resolve FX/Resolve FX Blur/Gaussian Blur"). Effects that need DaVinci Resolve Studio may render with a watermark on the free edition. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, effect:{category, index, id, name}, effects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `category` | string | yes | one of `fusion`, `ofx`, `audio` | Effect category. |
+| `id` | string | yes | minLength 1; maxLength 500 | Effect id from list_effects. |
+
 ### add_item_marker
 
 write, not idempotent
 
-Add a marker to one timeline item (it travels with the clip). The frame is counted the way Resolve counts item markers: an offset inside the clip's source, so check an existing marker's frame with get_timeline_item when unsure. Fails if a marker already exists there. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, frame, color, name}.
+Add a marker to one timeline item (it travels with the clip). The frame is counted the way Resolve counts item markers: an offset inside the clip's source, so check an existing marker's frame with get_timeline_item when unsure. Fails if a marker already exists there. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, frame, color, name}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -255,7 +299,7 @@ Queue a render job for the current (or a named) timeline into an existing absolu
 
 write, not idempotent
 
-Add a track at the top of its type on a timeline (default: current); audio tracks take an optional subtype (default stereo) and any track an optional name. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, index, name}.
+Add a track at the top of its type on a timeline (default: current); audio tracks take an optional subtype (default stereo) and any track an optional name. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, type, index, name}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -263,6 +307,25 @@ Add a track at the top of its type on a timeline (default: current); audio track
 | `audioSubType` | string | no | one of `mono`, `stereo`, `5.1`, `5.1film`, `7.1`, `7.1film`, `adaptive1`, `adaptive2`, `adaptive3`, `adaptive4`, `adaptive5`, `adaptive6`, `adaptive7`, `adaptive8`, `adaptive9`, `adaptive10`, `adaptive11`, `adaptive12`, `adaptive13`, `adaptive14`, `adaptive15`, `adaptive16`, `adaptive17`, `adaptive18`, `adaptive19`, `adaptive20`, `adaptive21`, `adaptive22`, `adaptive23`, `adaptive24` | Audio channel layout (audio tracks only, default stereo). |
 | `name` | string | no | minLength 1; maxLength 200 | Name for the new track. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### add_transition
+
+write, not idempotent
+
+Add a transition at the start or end edge of one timeline item, e.g. a Cross Dissolve. The transition becomes an item on the track itself, so get_timeline_items lists it and the positions after it shift by one; remove it with delete_timeline_items. alignment places it on the edit point (center), before it (left) or after it (right); the media around the edit must cover its duration. Audio items take category audio and an audio transition name such as Cross Fade +3 dB. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, transition:{name, index, start, end, duration, alignment}}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `edge` | string | yes | one of `start`, `end` | Edge of the item. |
+| `transitionType` | string | no | minLength 1; maxLength 200 | Transition name as in Resolve's Effects library (default Cross Dissolve). |
+| `category` | string | no | one of `simple`, `fusion`, `ofx`, `audio` | Transition category (default simple, or audio on audio tracks). |
+| `alignment` | string | no | one of `left`, `center`, `right` | Placement on the edit point (default center). |
+| `duration` | integer | no | min 1; max 10000 | Duration in frames (default: Resolve's). |
 
 ### append_clips_to_timeline
 
@@ -286,7 +349,7 @@ Append media pool clips to the end of a timeline (the current one unless timelin
 
 DESTRUCTIVE, not idempotent
 
-Replace the grade of one timeline item with the grade in a .drx file (a still exported from the gallery). gradeMode: no_keyframes, source_timecode (keyframes aligned by source timecode) or start_frames (aligned by start frame). The current grade is lost except through Resolve's Undo or a color version, so add a version first if it should be kept. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, nodeCount}.
+Replace the grade of one timeline item with the grade in a .drx file (a still exported from the gallery). gradeMode: no_keyframes, source_timecode (keyframes aligned by source timecode) or start_frames (aligned by start frame). The current grade is lost except through Resolve's Undo or a color version, so add a version first if it should be kept. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, nodeCount}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -304,7 +367,7 @@ Replace the grade of one timeline item with the grade in a .drx file (a still ex
 
 DESTRUCTIVE, not idempotent
 
-Copy the current grade of one timeline item to other items on the same timeline, replacing their grades. Targets are {trackIndex, itemIndex, expectedName} on video tracks. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, source, targets}.
+Copy the current grade of one timeline item to other items on the same timeline, replacing their grades. Targets are {trackIndex, itemIndex, expectedName} on video tracks. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, source, targets}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -323,7 +386,7 @@ Copy the current grade of one timeline item to other items on the same timeline,
 
 write, not idempotent
 
-Replace items on one track with a compound clip (also added to the media pool). Items are 1-based positions from get_timeline_items; pass expectedNames so the call is refused if the track changed. Undo with Resolve's Undo or Decompose in Place. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, start, end}.
+Replace items on one track with a compound clip (also added to the media pool). Items are 1-based positions from get_timeline_items; pass expectedNames so the call is refused if the track changed. Undo with Resolve's Undo or Decompose in Place. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, start, end}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -361,7 +424,7 @@ Create a timeline in the current project: empty, or built from the named media p
 
 DESTRUCTIVE, not idempotent
 
-Delete one color version of a timeline item. The version in use is refused; load another first. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, deleted, versions}.
+Delete one color version of a timeline item. The version in use is refused; load another first. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, deleted, versions}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -378,7 +441,7 @@ Delete one color version of a timeline item. The version in use is refused; load
 
 DESTRUCTIVE, not idempotent
 
-Delete markers from one timeline item by exactly one of frame (as listed by get_timeline_item) or color ("All" removes every marker on the item). Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, deleted, remaining}.
+Delete markers from one timeline item by exactly one of frame (as listed by get_timeline_item) or color ("All" removes every marker on the item). Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, deleted, remaining}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -415,6 +478,17 @@ Permanently remove one job from the render queue by id. Requires confirm=true; r
 | `jobId` | string | yes | minLength 1; maxLength 100 | Render job id from get_render_status. |
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm the deletion. |
 
+### delete_timeline_gaps
+
+DESTRUCTIVE, not idempotent
+
+Close the gaps of a timeline (default: current): the spans, including any before the first clip, where no video or audio track has anything. Resolve ripples everything after each gap to the left, so tracks stay in sync; space on one track that another track fills is not a gap here. Undo with Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, before:[{start, end, frames}], after}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### delete_timeline_items
 
 DESTRUCTIVE, not idempotent
@@ -434,7 +508,7 @@ Delete items from one track by their 1-based positions as returned by get_timeli
 
 DESTRUCTIVE, not idempotent
 
-Delete one track of a timeline (default: current). Pass expectedName (from list_tracks) so the delete is refused if the track changed. A track that still holds items is refused unless allowNonEmpty is true, because its clips are deleted with it. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, deletedIndex, remaining}.
+Delete one track of a timeline (default: current). Pass expectedName (from list_tracks) so the delete is refused if the track changed. A track that still holds items is refused unless allowNonEmpty is true, because its clips are deleted with it. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, type, deletedIndex, remaining}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -449,18 +523,32 @@ Delete one track of a timeline (default: current). Pass expectedName (from list_
 
 write, not idempotent
 
-Duplicate a timeline (default: current) under a new name, for example before risky edits. The current timeline stays the current one. Returns {ok, source, timeline, currentTimeline}.
+Duplicate a timeline (default: current) under a new name, for example before risky edits. The current timeline stays the current one. Opens the Edit page and leaves it open. Returns {ok, source, timeline, currentTimeline}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `newName` | string | yes | minLength 1; maxLength 200 | Name for the copy. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### export_frame
+
+write, not idempotent
+
+Save one frame of a timeline (default: current) as a still image, as Resolve renders it with effects and grades. frame is in the timeline's own numbering (see get_timeline_info for startFrame). The format follows the extension (.png, .jpg, .tif). The folder must exist and the file must not. Opens the Edit page and leaves it open. Returns {ok, path, frame, width, height}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path, e.g. C:/frames/shot.png. |
+| `frame` | integer | yes | min 0 | Timeline frame to export. |
+| `maxDimension` | integer | no | min 16; max 16384 | Longest edge in pixels (default: timeline resolution). |
+| `quality` | integer | no | min 1; max 100 | JPEG quality (default 100). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### export_gallery_stills
 
 write, not idempotent
 
-Export stills from a gallery album (default: the current one) to an existing folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from filePrefix; Resolve may replace files with the same names. Returns {ok, album, exported, folder}.
+Export stills from a gallery album (default: the current one) to an existing folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from filePrefix; Resolve may replace files with the same names. Opens the Color page and leaves it open. Returns {ok, album, exported, folder}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -474,7 +562,7 @@ Export stills from a gallery album (default: the current one) to an existing fol
 
 write, not idempotent
 
-Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, or Panasonic VLUT). The folder must exist and the file must not. Resolve exports LUTs only from the Color page, so the tool opens it for the export and then returns to the page that was open. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, path, size}.
+Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, or Panasonic VLUT). The folder must exist and the file must not. Resolve exports LUTs only from the Color page. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, path, size}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -504,7 +592,7 @@ Export a timeline (default: current) to an interchange file at an absolute path 
 
 write, not idempotent
 
-Grab a still of the frame under the playhead on the current timeline into the current gallery album (move the playhead first with set_timecode). Optionally label it. The Color page is opened for the grab and the previous page restored. Returns {ok, album, index, label}.
+Grab a still of the frame under the playhead on the current timeline into the current gallery album (move the playhead first with set_timecode). Optionally label it. Opens the Color page and leaves it open. Returns {ok, album, index, label}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -532,6 +620,39 @@ Insert a title or generator by its exact Effects Library name (e.g. "Text+", "So
 | `kind` | string | yes | one of `title`, `fusion_title`, `generator`, `fusion_generator`, `ofx_generator` | Which kind of element to insert. |
 | `name` | string | yes | minLength 1; maxLength 200 | Exact Effects Library name. |
 
+### link_timeline_items
+
+write, idempotent
+
+Link timeline items (for example a video clip and separately recorded audio) so they select, move and trim together, or unlink them (linked:false; each item is taken out of its linked group, and the items it was linked to are unlinked from each other as well). Items can be on different tracks. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, linked, items:[{name, track, linkedTo}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `items` | array | yes | minItems 1; maxItems 50 | Items to link or unlink (at least two to link). |
+| `items[].trackType` | string | yes | one of `video`, `audio` | Track type. |
+| `items[].trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `items[].itemIndex` | integer | yes | min 1 | 1-based item position. |
+| `items[].expectedName` | string | no | maxLength 500 | Item name; refused on mismatch. |
+| `linked` | boolean | yes |  | Link (true) or unlink (false). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### move_timeline_items
+
+write, not idempotent
+
+Move items of one track to a new start frame and/or another track of the same type. The leftmost item goes to startFrame (timeline frame numbering, see get_timeline_info) and the others keep their distance to it. Linked items move with them unless moveLinked is false, by the same frames and track offset; destination tracks must exist (add_track). A move onto another clip is refused because Resolve would overwrite it. Pass expectedNames so the move is refused if the track changed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, moved:[{name, track, start, end}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track the items are on. |
+| `itemIndexes` | array | yes | minItems 1; maxItems 100; items: integer (min 1) | 1-based item positions to move. |
+| `expectedNames` | array | no | maxItems 100; items: string (maxLength 500) | Item names in the same order as itemIndexes; refused on any mismatch. |
+| `startFrame` | integer | no | min 0 | New start frame of the leftmost item. |
+| `toTrackIndex` | integer | no | min 1 | Destination track of the same type; it must exist (see add_track). |
+| `moveLinked` | boolean | no |  | Move linked items too (default true). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### open_page
 
 write, idempotent
@@ -552,11 +673,29 @@ Open a project by exact name from the current project-manager folder, saving the
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact project name. |
 
+### remove_item_effect
+
+DESTRUCTIVE, not idempotent
+
+Remove one effect from a timeline item, with its settings. Pass expectedId from get_item_effects so the call is refused if the effects changed. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, removed, effects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `category` | string | yes | one of `fusion`, `ofx`, `audio` | Effect category. |
+| `index` | integer | yes | min 1 | 1-based position of the effect within its category, as get_item_effects lists it. |
+| `expectedId` | string | no | maxLength 500 | Effect id from get_item_effects; the call is refused if the effect there has another id. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+
 ### reset_item_grade
 
 DESTRUCTIVE, not idempotent
 
-Reset every node of one timeline item's current grade (Resolve's Reset All Grades and Nodes). The grade is lost except through Resolve's Undo or a color version. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, nodeCount}.
+Reset every node of one timeline item's current grade (Resolve's Reset All Grades and Nodes). The grade is lost except through Resolve's Undo or a color version. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, nodeCount}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -579,7 +718,7 @@ No arguments.
 
 write, not idempotent
 
-Work with the color versions of one timeline item: add a new version (it becomes the current one), load an existing version, or rename one. Returns {ok, item, action, current, versions}.
+Work with the color versions of one timeline item: add a new version (it becomes the current one), load an existing version, or rename one. Opens the Color page and leaves it open. Returns {ok, item, action, current, versions}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -607,7 +746,7 @@ Make the named timeline the current one in Resolve. Returns {ok, timeline}.
 
 write, not idempotent
 
-Assign one timeline item to a color group (created if it does not exist and create is true), or remove it from its group with group "None". The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, colorGroup, created}.
+Assign one timeline item to a color group (created if it does not exist and create is true), or remove it from its group with group "None". The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, colorGroup, created}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -619,11 +758,48 @@ Assign one timeline item to a color group (created if it does not exist and crea
 | `group` | string | yes | minLength 1; maxLength 200 | Color group name, or "None" to remove the item from its group. |
 | `create` | boolean | no |  | Create the group if it does not exist (default false). |
 
+### set_item_effect
+
+write, idempotent
+
+Enable or disable one effect of a timeline item, or move it to another position among the effects of its category (the order they are applied in). The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, effects}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `category` | string | yes | one of `fusion`, `ofx`, `audio` | Effect category. |
+| `index` | integer | yes | min 1 | 1-based position of the effect within its category, as get_item_effects lists it. |
+| `expectedId` | string | no | maxLength 500 | Effect id from get_item_effects; the call is refused if the effect there has another id. |
+| `enabled` | boolean | no |  | Enable (true) or disable (false) the effect. |
+| `newIndex` | integer | no | min 1 | New 1-based position. |
+
+### set_item_speed
+
+write, idempotent
+
+Change the speed of one timeline item in percent (100 = normal, 50 = half speed, 0 = freeze frame). Without ripple the item keeps its length on the timeline and shows more or less of its media; with ripple:true it keeps its media range and its length changes, moving the clips after it. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, before, after, speed}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `percentage` | number | yes | min 0; max 10000 | Speed in percent. |
+| `pitchCorrection` | boolean | no |  | Pitch correction of linked audio (default: unchanged). |
+| `stretchKeyframes` | boolean | no |  | Stretch keyframes to fit (default false). |
+| `ripple` | boolean | no |  | Ripple the timeline (default false). |
+
 ### set_node
 
 write, idempotent
 
-Change one node of a timeline item: its label, its color ("None" clears it) and whether it is enabled. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, label, color, enabled}.
+Change one node of a timeline item: its label, its color ("None" clears it) and whether it is enabled. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, node, label, color, enabled}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -641,7 +817,7 @@ Change one node of a timeline item: its label, its color ("None" clears it) and 
 
 write, idempotent
 
-Set ASC CDL values (slope, offset, power as [R, G, B], and saturation) on one node of a timeline item. Omitted parts keep their current values. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, cdl} with the values read back.
+Set ASC CDL values (slope, offset, power as [R, G, B], and saturation) on one node of a timeline item. Omitted parts keep their current values. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, node, cdl} with the values read back.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -660,7 +836,7 @@ Set ASC CDL values (slope, offset, power as [R, G, B], and saturation) on one no
 
 write, idempotent
 
-Apply a LUT to one node of a timeline item. lutPath is an absolute path or a path relative to Resolve's LUT folders (as get_item_grade reports it); an empty string removes the LUT. Resolve only accepts LUTs it has discovered, so the LUT list is refreshed once if the first attempt fails. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, lut}.
+Apply a LUT to one node of a timeline item. lutPath is an absolute path or a path relative to Resolve's LUT folders (as get_item_grade reports it); an empty string removes the LUT. Resolve only accepts LUTs it has discovered, so the LUT list is refreshed once if the first attempt fails. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, node, lut}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -698,7 +874,7 @@ Move the playhead of a timeline (default: current) to a timecode formatted HH:MM
 
 write, not idempotent
 
-Change the editorial attributes of one timeline item: rename it, set or clear its clip color, enable or disable it, add flags and clear flags (one color or "All"). Clearing runs before adding. The timeline becomes the current one. Returns {ok, item, name, clipColor, enabled, flags}.
+Change the editorial attributes of one timeline item: rename it, set or clear its clip color, enable or disable it, add flags and clear flags (one color or "All"). Clearing runs before adding. The timeline becomes the current one. Opens the Edit page and leaves it open. Returns {ok, item, name, clipColor, enabled, flags}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -717,7 +893,7 @@ Change the editorial attributes of one timeline item: rename it, set or clear it
 
 write, idempotent
 
-Set Inspector properties of one timeline item: transform (Pan, Tilt, ZoomX/ZoomY where 1.0 = 100%, RotationAngle, anchor, Pitch/Yaw, flips), crop, Opacity and CompositeMode, Scaling and ResizeFilter, retime process, lens distortion and clip audio volume/pan/pitch. Pass only the keys to change. Each key is set and read back on its own: keys Resolve did not take (for example audio keys on a clip without audio, or most keys on titles and generators) are listed in notApplied. The timeline becomes the current one. Undo with Resolve's Undo or by setting the old values from get_timeline_item. Returns {ok, timeline, item, applied, notApplied}.
+Set Inspector properties of one timeline item: transform (Pan, Tilt, ZoomX/ZoomY where 1.0 = 100%, RotationAngle, anchor, Pitch/Yaw, flips), crop, Opacity and CompositeMode, Scaling and ResizeFilter, retime process, lens distortion and clip audio volume/pan/pitch. Pass only the keys to change. Each key is set and read back on its own: keys Resolve did not take (for example audio keys on a clip without audio, or most keys on titles and generators) are listed in notApplied. The timeline becomes the current one. Undo with Resolve's Undo or by setting the old values from get_timeline_item. Opens the Edit page and leaves it open. Returns {ok, timeline, item, applied, notApplied}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -732,7 +908,7 @@ Set Inspector properties of one timeline item: transform (Pan, Tilt, ZoomX/ZoomY
 
 write, idempotent
 
-Rename, enable/disable or lock/unlock one track of a timeline (default: current). Pass only what changes. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, index, name, enabled, locked}.
+Rename, enable/disable or lock/unlock one track of a timeline (default: current). Pass only what changes. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, type, index, name, enabled, locked}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -760,6 +936,23 @@ write, idempotent
 Stop any render in progress in the current project; harmless when nothing is rendering.
 
 No arguments.
+
+### trim_timeline_item
+
+write, not idempotent
+
+Trim the start and/or end of one timeline item. trimStart and trimEnd are frames: positive shortens the item at that edge, negative extends it into unused media (see handles in get_timeline_item). The other clips do not move, so shortening leaves a gap; extending onto another clip is refused because Resolve would overwrite it. Linked items (for example the clip's audio) are trimmed too unless updateLinked is false. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Edit page and leaves it open. Returns {ok, item, before, after}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `trimStart` | integer | no | min -100000; max 100000 | Frames to remove (+) or add (-) at the start. |
+| `trimEnd` | integer | no | min -100000; max 100000 | Frames to remove (+) or add (-) at the end. |
+| `updateLinked` | boolean | no |  | Trim linked items too (default true). |
 
 ## Open-ended
 

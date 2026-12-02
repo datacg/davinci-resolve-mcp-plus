@@ -13,6 +13,7 @@ Port of the Lua-bridge MCP for DaVinci Resolve to Windows, tested on Resolve 21.
 - `transport.py`: the client re-reads `Fusion.prefs` every 250 ms even when the file signature has not changed. Before this, a read that landed while Fusion was rewriting the file missed the answer and the call hung for its full timeout (about 3% of calls; 0 in 300 after the fix).
 - `_lua.py`: `is_abs()` accepts `C:/`, `C:\` and UNC paths. `import_media` and `export_timeline` accepted only paths that start with `/`, which rejected every Windows path.
 - `transport.py`, `tools/status.py`: the same partial read could miss the bridge's session record, so a call or `resolve_status` reported "bridge not running" while the bridge was up. A "not running" verdict is now read again for up to 0.5 s before it counts.
+- `transport.py`, `bridge/Claude_MCP_Bridge.lua`: the client no longer removes a request folder as soon as it reads the answer. The bridge lists that folder with `MediaStorage:GetSubFolderList`, and Resolve 21.2 crashed three times when the folder was removed right after a request that switched pages. Each time, Resolve's log (`ResolveDebug.txt`) showed `Path <inbox>\<id> not found` for that same request just before the crash dump; the id carries the time of the request, which matched the crash. Folders now stay for 30 seconds (`LINGER_S`) and later calls remove them. The bridge keeps two generations of the ids it has handled, so it never runs a request that is still on disk again. After the change, 40 requests that each switched pages and moved a clip, the full test of the new tools, and 80 calls that alternated Color and Edit tools ran without a crash.
 
 ## Tools added in this fork
 
@@ -40,11 +41,32 @@ Two Resolve 21.2 behaviors shape them:
 
 Three Resolve 21.2 behaviors shape them:
 
-- `ExportLUT` fails outside the Color page, and after a failed `ExportLUT` the next `CopyGrades` crashes Resolve (reproduced twice; the crash did not happen when the export was left out of the same sequence). `export_item_lut` and `grab_still` open the Color page for the call and then return to the page that was open.
-- `ApplyGradeFromDRX` switches Resolve to the Color page. `apply_grade_from_drx` returns to the page that was open.
+- `ExportLUT` fails outside the Color page. During the first tests, a failed `ExportLUT` followed by `CopyGrades` crashed Resolve twice. Those crashes also show the `Path <inbox>\<id> not found` line of the transport crash above, so the removed request folder is the more likely cause. With the transport fix, `export_item_lut` followed at once by `copy_grade` ran without a crash.
+- `ApplyGradeFromDRX` switches Resolve to the Color page.
 - Resolve accepts two color versions with the same name. `set_color_version` refuses a name that is already taken, so load, rename and delete by name stay unambiguous.
 
 `delete_color_version` also refuses to delete the version in use. What Resolve itself does in that case was not tested.
+
+`edit_extras.py` adds 12 more tools for the Edit page, tested on Resolve 21.2.0.6 free:
+
+- `trim_timeline_item` (frames off or onto the start and end, within the unused media) and `move_timeline_items` (new start frame, another track, linked items along).
+- `set_item_speed`, with or without ripple.
+- `add_transition` at the start or end of an item.
+- `list_effects`, `get_item_effects`, `add_item_effect`, `set_item_effect` (enable, order) and `remove_item_effect`.
+- `link_timeline_items` (link or unlink), `delete_timeline_gaps` and `export_frame` (.png, .jpg or .tif).
+
+`get_timeline_item` now also reports the item's handles (unused media before and after the edit points) and speed.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `MoveItems`, `SetLeftOffset` and `SetRightOffset` overwrite any clip in the way without a warning, although the API reference says `MoveItems` fails when an item cannot reach its destination. The tools check the destination first and refuse a move or an extension onto another clip. They also refuse a move that would put a linked item before the start of the timeline or onto a track that does not exist; Resolve refuses those moves without saying why.
+- A transition is an item on its track, so `get_timeline_items` lists it and the positions after it shift by one.
+- `SetClipsLinked(items, false)` reports success but keeps the link when it gets only part of a linked group. `link_timeline_items` passes the whole group when it unlinks and reads the result back.
+- `DeleteGaps` closes only the spans where no video or audio track has anything. `delete_timeline_gaps` reports those spans before and after.
+- `ExportFrame` replaces an existing file. `export_frame` refuses one.
+- Without ripple, `SetSpeed` keeps the item's length and changes how much media it shows. With ripple, the media range stays and the length changes.
+
+Every write tool in `editing.py`, `edit_extras.py` and `color.py` now opens the page of its feature (Edit or Color) and leaves it open. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -54,7 +76,7 @@ Recorded on December 2, 2026. Each item is open until a pull request closes it.
 
 The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer folder) has these, and `run_lua` is the only way to reach them today:
 
-- Edit page: trim (`SetLeftOffset`, `SetRightOffset`), move items (`MoveItems`, `SetPosition`), speed (`SetSpeed`), transitions (`AddTransition`), effects (`AddEffect`), link and unlink clips (`SetClipsLinked`), close gaps (`DeleteGaps`), export a frame (`ExportFrame`).
+- Edit page (the main tools were added on December 2, 2026; these remain): change a transition's duration or alignment (`SetProperty` on the transition item), export a frame of one item's source (`TimelineItem:ExportFrame`), thumbnail grids (`ExportThumbnails`), remove silence (`RippleDeleteSilence`), normalize audio (`NormalizeAudioLevel`) and auto-align clips (`AutoAlignClips`).
 - Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
 - Media pool: write metadata and clip properties (`SetMetadata`, `SetClipProperty`), move clips between folders, delete clips and folders, relink offline media, link proxies.
 - Interchange and project: import timelines from EDL, FCPXML, AAF or OTIO (`ImportTimelineFromFile`, `ImportIntoTimeline`), create, export, import and archive projects, save and load render presets.
@@ -70,6 +92,9 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 - Whether other Color-page calls (for example `GrabStill` or `ExportStills`) also fail outside the Color page in a way that leaves Resolve unstable. `grab_still` already opens the Color page; `export_gallery_stills` worked from the Edit page in the tests.
 - `copy_grade` copies the grade; check whether it also copies color versions, and how it behaves when the source has two versions with the same name (made before this fork refused duplicates).
 - `delete_color_version` refuses the version in use by reading `GetCurrentVersion`; check that this also holds for remote versions, and what Resolve does without that guard.
+- The upstream write tools (`timelines.py`, `mediapool.py`, `render.py`) do not open a page. Decide whether they should, as the Edit and Color tools now do.
+- Whether the Edit tools still need to open the Edit page now that the transport crash is fixed. Opening it is harmless, but it moves the user off the page they were on.
+- `trim_timeline_item` checks each linked item at its own edges, on the assumption that Resolve trims it by the same number of frames as the item. This was not tested with a linked item whose edges differ from the item's (audio that runs longer than the video, for example).
 
 ### Housekeeping
 
