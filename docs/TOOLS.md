@@ -361,7 +361,7 @@ Add a marker to one timeline item (it travels with the clip). Resolve counts ite
 
 write, not idempotent
 
-Add a marker at an ABSOLUTE timeline frame (see get_timeline_info for startFrame). The frame must be strictly after the timeline start frame and before the end frame, on clip content, with no existing marker. Duration is in frames (default 1). Returns {ok, frame, color, name}.
+Add a marker at an ABSOLUTE timeline frame (see get_timeline_info for startFrame). The frame must be strictly after the timeline start frame and before the end frame, on clip content, with no existing marker. Duration is in frames (default 1). The timeline becomes the current one, so the change shows. Opens the Edit page and leaves it open. Returns {ok, frame, color, name, switchedToTimeline?}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -377,7 +377,7 @@ Add a marker at an ABSOLUTE timeline frame (see get_timeline_info for startFrame
 
 write, not idempotent
 
-Queue a render job for the current (or a named) timeline into an existing absolute folder, optionally applying a render preset, a format and codec, and a mark-in/mark-out range in absolute timeline frames. Non-blocking: follow with start_render and poll get_render_status.
+Queue a render job for the current (or a named) timeline into an existing absolute folder, optionally applying a render preset, a format and codec, and a mark-in/mark-out range in absolute timeline frames. Non-blocking: follow with start_render and poll get_render_status. Opens the Deliver page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -426,7 +426,7 @@ Add a transition at the start or end edge of one timeline item, e.g. a Cross Dis
 
 write, not idempotent
 
-Append media pool clips to the end of a timeline (the current one unless timeline is given). Each entry names a clip by name or id and may set a source range (startFrame/endFrame, source frames), trackIndex (1-based), recordFrame (timeline frame) and mediaType (1 video only, 2 audio only). 1 to 100 entries. Returns the appended items with start, end and duration.
+Append media pool clips to the end of a timeline (the current one unless timeline is given). Each entry names a clip by name or id and may set a source range (startFrame/endFrame, source frames), trackIndex (1-based), recordFrame (timeline frame) and mediaType (1 video only, 2 audio only). 1 to 100 entries. Returns the appended items with start, end and duration. Opens the Edit page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -594,7 +594,7 @@ Create a gallery still album or PowerGrade album (PowerGrade albums are shared b
 
 write, not idempotent
 
-Create a new media pool folder (bin) under a parent folder. The parent is a slash path like "Master/B-roll" and defaults to the root. Returns the new folder's name and its parent's name.
+Create a new media pool folder (bin) under a parent folder. The parent is a slash path like "Master/B-roll" and defaults to the root. Returns the new folder's name and its parent's name. Opens the Media page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -626,7 +626,7 @@ Create a folder in the current project-manager folder. Returns {ok, folder, fold
 
 write, not idempotent
 
-Create a timeline in the current project: empty, or built from the named media pool clips appended in order (up to 100). Fails if the name is taken. Returns {ok, timeline, startFrame, endFrame}.
+Create a timeline in the current project: empty, or built from the named media pool clips appended in order (up to 100). Fails if the name is taken. The new timeline becomes the current one, as when it is made in Resolve's menus. Opens the Edit page and leaves it open. Returns {ok, timeline, startFrame, endFrame}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -710,7 +710,7 @@ Delete markers from one timeline item by exactly one of frame (as listed by get_
 
 DESTRUCTIVE, not idempotent
 
-Delete markers from a timeline (default: current) by exactly one of frame (absolute) or color. Irreversible; color "All" removes every marker on the timeline. Requires confirm:true. Returns {ok, deleted, remaining}.
+Delete markers from a timeline (default: current) by exactly one of frame (absolute) or color. Irreversible; color "All" removes every marker on the timeline. Requires confirm:true. The timeline becomes the current one, so the change shows. Opens the Edit page and leaves it open. Returns {ok, deleted, remaining, switchedToTimeline?}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -785,7 +785,7 @@ Delete a project settings preset. Projects that used it keep their settings. The
 
 DESTRUCTIVE, not idempotent
 
-Permanently remove one job from the render queue by id. Requires confirm=true; rendered files are not deleted.
+Permanently remove one job from the render queue by id. Requires confirm=true; rendered files are not deleted. Opens the Deliver page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -818,7 +818,7 @@ Close the gaps of a timeline (default: current): the spans, including any before
 
 DESTRUCTIVE, not idempotent
 
-Delete items from one track by their 1-based positions as returned by get_timeline_items (up to 50). Pass expectedNames (same order) so the delete is refused if the track changed since you listed it. Non-ripple: leaves gaps. Resolve 21.2 deletes items only on the current timeline, so the named timeline becomes the current one (switchedToTimeline in the result). Irreversible except via Resolve's own Undo. Requires confirm:true after the user agreed. Returns {ok, deleted, remaining, switchedToTimeline?}.
+Delete items from one track by their 1-based positions as returned by get_timeline_items (up to 50). Pass expectedNames (same order) so the delete is refused if the track changed since you listed it. Non-ripple: leaves gaps. Resolve 21.2 deletes items only on the current timeline, so the named timeline becomes the current one (switchedToTimeline in the result). Irreversible except via Resolve's own Undo. Requires confirm:true after the user agreed. Opens the Edit page and leaves it open. Returns {ok, deleted, remaining, switchedToTimeline?}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1108,7 +1108,7 @@ Load a Fusion composition file (.comp or .setting) into one timeline item. In Re
 
 write, not idempotent
 
-Import media files or folders from disk into the media pool (1 to 100 absolute paths). Optionally target a media pool folder by slash path; otherwise the current folder is used, and the target becomes the current folder. Returns the imported clip names and counts. WARNING: importing into a project with no timeline may make Resolve show a frame-rate dialog that must be answered in Resolve itself; the tool times out until it is.
+Import media files or folders from disk into the media pool (1 to 100 absolute paths). Optionally target a media pool folder by slash path; otherwise the current folder is used, and the target becomes the current folder. Returns the imported clip names and counts. WARNING: importing into a project with no timeline may make Resolve show a frame-rate dialog that must be answered in Resolve itself; the tool times out until it is. Opens the Media page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1177,7 +1177,7 @@ Create a timeline from an AAF, EDL, XML (Final Cut Pro 7 / Premiere), FCPXML or 
 
 write, not idempotent
 
-Insert a title or generator by its exact Effects Library name (e.g. "Text+", "Solid Color") at the playhead on the current timeline; move the playhead first with set_timecode. Returns {ok, kind, item}.
+Insert a title or generator by its exact Effects Library name (e.g. "Text+", "Solid Color") at the playhead on the current timeline; move the playhead first with set_timecode. Opens the Edit page and leaves it open. Returns {ok, kind, item}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1796,7 +1796,7 @@ Change the length, in frames, of a transition on a track (address it like an ite
 
 write, not idempotent
 
-Start rendering the given job ids, or every queued job when jobIds is omitted. Returns immediately; rendering continues inside Resolve, so poll get_render_status.
+Start rendering the given job ids, or every queued job when jobIds is omitted. Returns immediately; rendering continues inside Resolve, so poll get_render_status. Opens the Deliver page and leaves it open.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1806,7 +1806,7 @@ Start rendering the given job ids, or every queued job when jobIds is omitted. R
 
 write, idempotent
 
-Stop any render in progress in the current project; harmless when nothing is rendering.
+Stop any render in progress in the current project; harmless when nothing is rendering. Opens the Deliver page and leaves it open.
 
 No arguments.
 

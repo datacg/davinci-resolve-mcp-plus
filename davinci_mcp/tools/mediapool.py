@@ -150,7 +150,7 @@ end
 return { ok = true, folder = f:GetName(), parent = parent:GetName() }
 '''
 
-lua_tool("create_media_pool_folder", FOLDER_DESCRIPTION, FOLDER_SCHEMA, WRITE, lua=FOLDER_LUA, timeout=30)
+lua_tool("create_media_pool_folder", FOLDER_DESCRIPTION, FOLDER_SCHEMA, WRITE, lua=FOLDER_LUA, timeout=30, page="media")
 
 # -- import_media ------------------------------------------------------------------------------------
 
@@ -199,7 +199,7 @@ return {
 }
 '''
 
-lua_tool("import_media", IMPORT_DESCRIPTION, IMPORT_SCHEMA, WRITE, lua=IMPORT_LUA, timeout=120)
+lua_tool("import_media", IMPORT_DESCRIPTION, IMPORT_SCHEMA, WRITE, lua=IMPORT_LUA, timeout=120, page="media")
 
 # -- append_clips_to_timeline ------------------------------------------------------------------------
 
@@ -287,4 +287,4 @@ return {
 }
 '''
 
-lua_tool("append_clips_to_timeline", APPEND_DESCRIPTION, APPEND_SCHEMA, WRITE, lua=APPEND_LUA, timeout=60)
+lua_tool("append_clips_to_timeline", APPEND_DESCRIPTION, APPEND_SCHEMA, WRITE, lua=APPEND_LUA, timeout=60, page="edit")

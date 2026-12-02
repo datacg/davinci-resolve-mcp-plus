@@ -1,6 +1,6 @@
 """Edit-page tools: inspect and change timeline items, item markers, tracks, duplicate timelines, compound clips."""
 
-from . import lua_tool, READ_ONLY, WRITE, WRITE_IDEMPOTENT, DESTRUCTIVE
+from . import lua_tool, READ_ONLY, WRITE, WRITE_IDEMPOTENT, DESTRUCTIVE, _PAGE_NOTE, _note
 
 _TIMELINE = {"type": "string", "maxLength": 200,
              "description": "Timeline name. Omit to use the current timeline."}
@@ -142,14 +142,6 @@ local function item_props(it)
   if type(it.GetProperties) == "function" then return it:GetProperties() or {} end
   return it:GetProperty() or {}
 end
--- Write tools open the page their feature belongs to and leave it open. Resolve 21.2 refuses some calls
--- on another page (ExportLUT outside the Color page), and leaving the page as it is means no page switch
--- follows a change to the timeline (see WINDOWS.md, the transport crash).
-local function open_page(page)
-  if resolve:GetCurrentPage() ~= page and not resolve:OpenPage(page) then
-    fail("Resolve could not open the " .. page .. " page.")
-  end
-end
 local function sorted_markers(m)
   local keys, out = {}, {}
   for k in pairs(m or {}) do if type(k) == "number" then keys[#keys + 1] = k end end
@@ -169,16 +161,6 @@ def _schema(props, required=None):
 
 
 _SWITCH_NOTE = "The timeline becomes the current one (Resolve edits tracks reliably only there). "
-_PAGE_NOTE = "Opens the %s page and leaves it open. "
-
-
-def _note(description, note, marker):
-    if marker in description:
-        return description
-    head, sep, tail = description.rpartition("Returns {")
-    if not sep:
-        return description + " " + note.strip()
-    return head + note + sep + tail
 
 
 def _tool(name, description, schema, annotations, lua, timeout=30, page=None, helpers=""):

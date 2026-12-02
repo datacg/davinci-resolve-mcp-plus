@@ -148,7 +148,7 @@ local cur = p:GetCurrentTimeline()
 return { ok = true, jobId = id, targetDir = dir, customName = args.customName, timeline = cur and cur:GetName() or nil }
 '''
 
-lua_tool("add_render_job", ADD_DESC, ADD_SCHEMA, WRITE, lua=ADD_LUA, timeout=60)
+lua_tool("add_render_job", ADD_DESC, ADD_SCHEMA, WRITE, lua=ADD_LUA, timeout=60, page="deliver")
 
 # -- start_render ----------------------------------------------------------------------------------------
 
@@ -175,7 +175,7 @@ if not ok then fail("Resolve could not start rendering (are there jobs in the qu
 return { ok = true, isRendering = p:IsRenderingInProgress(), jobs = #(p:GetRenderJobList() or {}) }
 '''
 
-lua_tool("start_render", START_DESC, START_SCHEMA, WRITE, lua=START_LUA, timeout=30)
+lua_tool("start_render", START_DESC, START_SCHEMA, WRITE, lua=START_LUA, timeout=30, page="deliver")
 
 # -- stop_render -----------------------------------------------------------------------------------------
 
@@ -187,7 +187,7 @@ p:StopRendering()
 return { ok = true, isRendering = p:IsRenderingInProgress() }
 '''
 
-lua_tool("stop_render", STOP_DESC, EMPTY, WRITE_IDEMPOTENT, lua=STOP_LUA, timeout=30)
+lua_tool("stop_render", STOP_DESC, EMPTY, WRITE_IDEMPOTENT, lua=STOP_LUA, timeout=30, page="deliver")
 
 # -- delete_render_job -----------------------------------------------------------------------------------
 
@@ -211,4 +211,4 @@ if not p:DeleteRenderJob(args.jobId) then fail("No render job with id '" .. tost
 return { ok = true, jobId = args.jobId, remaining = #(p:GetRenderJobList() or {}) }
 '''
 
-lua_tool("delete_render_job", DELETE_DESC, DELETE_SCHEMA, DESTRUCTIVE, lua=DELETE_LUA, timeout=30)
+lua_tool("delete_render_job", DELETE_DESC, DELETE_SCHEMA, DESTRUCTIVE, lua=DELETE_LUA, timeout=30, page="deliver")

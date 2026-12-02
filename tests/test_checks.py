@@ -16,7 +16,7 @@ class CheckGuardsTest(unittest.TestCase):
 
     def test_delete_timeline_items_switches_timeline(self):
         lua = TOOLS["delete_timeline_items"].lua
-        self.assertLess(lua.index("SetCurrentTimeline(tl)"), lua.index("tl:DeleteClips("))
+        self.assertLess(lua.index("local switched = make_current(tl)"), lua.index("tl:DeleteClips("))
         self.assertIn("switchedToTimeline", TOOLS["delete_timeline_items"].description)
 
     def test_media_pool_deletes_guard_timelines(self):

@@ -23,6 +23,8 @@ The prelude adds (all raise a plain error sentence on failure, which the server 
 - ``page_slice(list, offset, limit, cap)`` — returns slice, total, truncated (offset 0-based).
 - ``str(v)`` — tostring that maps nil to nil (not "nil").
 - ``is_abs(path)`` — true for "/x", "C:/x", "C:\\x" and UNC "\\\\server\\share" paths.
+- ``open_page(page)`` — open a Resolve page unless it is open already.
+- ``make_current(tl)`` — make a timeline current; returns its name if it switched, else nil.
 - ``require_studio()`` — fail "This needs DaVinci Resolve Studio; the free edition cannot run it."
   unless GetProductName contains "Studio". Call it BEFORE any Studio-only API: calling one on the
   free edition opens an upgrade dialog that wedges menu scripts.
@@ -115,5 +117,20 @@ end
 local function require_studio()
   local name = resolve:GetProductName() or ""
   if not name:find("Studio") then fail("This needs DaVinci Resolve Studio; the free edition cannot run it.") end
+end-- Write tools open the page their feature belongs to and leave it open. Resolve 21.2 refuses some calls
+-- on another page (ExportLUT outside the Color page), and leaving the page as it is means no page switch
+-- follows a change to the timeline (see WINDOWS.md, the transport crash).
+local function open_page(page)
+  if resolve:GetCurrentPage() ~= page and not resolve:OpenPage(page) then
+    fail("Resolve could not open the " .. page .. " page.")
+  end
+end
+-- Make a timeline the current one; returns its name when it switched, nil when it already was current.
+local function make_current(tl)
+  local p = need_project()
+  local cur = p:GetCurrentTimeline()
+  if cur and cur:GetUniqueId() == tl:GetUniqueId() then return nil end
+  if not p:SetCurrentTimeline(tl) then fail("Resolve could not switch to timeline '" .. tostring(tl:GetName()) .. "'.") end
+  return tl:GetName()
 end
 '''
