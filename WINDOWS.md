@@ -164,7 +164,19 @@ What Resolve 21.2 does, and how the tools handle it:
 - `ImportTimelineFromFile` names a timeline from a `.drt` after the file, not after the timeline inside it, and links it to clips already in the media pool. `import_drt_timeline` refuses a file whose name is a timeline name in use.
 - Resolve does not export ADL, so ADL import was not tested and is not offered. `GetBurnInPresetList` returned an empty list and the API cannot create a burn-in preset, so the burn-in preset calls were not tested either.
 
-Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange_more.py`, `import_media_pool_folder` opens the Media page and `import_drt_timeline` the Edit page; the preset, database and bin export tools do not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`audio_more.py` adds 5 tools for audio mapping and sync, tested on Resolve 21.2.0.6 free:
+
+- `get_clip_audio_mapping` and `set_clip_audio_mapping` for the audio tracks of a media pool clip (Clip Attributes > Audio).
+- `get_item_audio_mapping` and `set_item_audio_mapping` for the source channels an item on an audio track plays.
+- `auto_sync_audio` (by waveform or timecode).
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `SetAudioMapping` and `SetSourceAudioChannelMapping` refuse a channel list whose length does not match the format, an unknown format and bad JSON. A channel number past the source's channels is accepted and stored as 0 (unconnected). The tools build the JSON themselves, check the list length, and refuse a channel the source does not have.
+- `SetAudioMapping` can change how many tracks a clip has. Timeline items already cut from the clip keep their own mapping. `SetSourceAudioChannelMapping` takes exactly one track.
+- `AutoSyncAudio` links the audio file to the video clip, with its offset in samples, and makes no new clip. By waveform it found the 0.5 s offset of the test file exactly (24000 samples at 48 kHz). A second sync replaces the link. Without `retainEmbeddedAudio`, the camera's own audio leaves the mapping. With only video clips in the list it returns false; `auto_sync_audio` needs a video clip and an audio-only clip.
+
+Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange_more.py`, `import_media_pool_folder` opens the Media page and `import_drt_timeline` the Edit page; the preset, database and bin export tools do not switch pages. In `audio_more.py`, the clip mapping and sync tools open the Media page and `set_item_audio_mapping` the Fairlight page. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -177,7 +189,7 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 - Edit page (the main tools were added on December 2, 2026; these remain): a transition's alignment, which `SetProperty` refuses in 21.2, and scene cut detection (`DetectSceneCuts`, Studio).
 - Color page: all the tools are written. The API cannot add, delete or connect nodes, or delete albums.
 - Interchange and project (the main tools were added on December 2, 2026; these remain): ADL timeline imports (Resolve does not export ADL, so there was no file to test), burn-in presets (none exist and the API cannot create one), cloud projects (they need a cloud account) and switching databases (`SetCurrentDatabase` closes the open project).
-- Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), sync audio to video (`AutoSyncAudio`), Fairlight presets, audio mapping, and Voice Isolation (Studio).
+- Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), Fairlight presets (`GetFairlightPresets` returned an empty list, so applying one could not be tested), Voice Isolation (Studio), and audio classification (`PerformAudioClassification`, not tried: it may be a Studio feature and open the upgrade dialog, which blocks the bridge).
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
 
 ### To check
