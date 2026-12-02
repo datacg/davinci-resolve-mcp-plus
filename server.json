@@ -1,12 +1,12 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.kingjamesch/davinci-resolve-mcp",
-  "title": "DaVinci Resolve MCP (free edition)",
-  "description": "Control DaVinci Resolve 21.1 (free edition included) from Claude via a Lua bridge. See README.",
+  "name": "io.github.datacg/davinci-resolve-mcp-plus",
+  "title": "DaVinci Resolve MCP Plus",
+  "description": "Control DaVinci Resolve 21 (free edition included) from Claude: 137 tools, macOS and Windows.",
   "repository": {
-    "url": "https://github.com/kingjamesch/davinci-resolve-mcp",
+    "url": "https://github.com/datacg/davinci-resolve-mcp-plus",
     "source": "github"
   },
-  "version": "0.2.0",
-  "websiteUrl": "https://github.com/kingjamesch/davinci-resolve-mcp#readme"
+  "version": "1.0.0",
+  "websiteUrl": "https://github.com/datacg/davinci-resolve-mcp-plus#readme"
 }

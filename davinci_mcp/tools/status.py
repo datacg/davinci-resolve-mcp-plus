@@ -1,5 +1,6 @@
 """Status and project tools: resolve_status, open_page, project listing/open/save, project settings."""
 
+import os
 import subprocess
 
 from . import READ_ONLY, WRITE, WRITE_IDEMPOTENT, lua_tool, register
@@ -13,17 +14,23 @@ STATUS_DESCRIPTION = (
     "project open) and call this again."
 )
 
-_RESOLVE_PROCESS = "Resolve.exe"   # Windows port
+_RESOLVE_PROCESS = "Resolve.exe" if os.name == "nt" else "DaVinci Resolve.app/Contents/MacOS/Resolve"
 
 
 def _resolve_running():
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + _RESOLVE_PROCESS, "/NH", "/FO", "CSV"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
-                             universal_newlines=True, creationflags=0x08000000)
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + _RESOLVE_PROCESS, "/NH", "/FO", "CSV"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
+                                 universal_newlines=True, creationflags=0x08000000)
+        else:
+            out = subprocess.run(["pgrep", "-f", _RESOLVE_PROCESS], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.returncode == 0 and _RESOLVE_PROCESS.lower() in (out.stdout or "").lower()
+    if os.name == "nt":
+        return out.returncode == 0 and _RESOLVE_PROCESS.lower() in (out.stdout or "").lower()
+    return out.returncode == 0 and bool(out.stdout.strip())
 
 
 @register("resolve_status", STATUS_DESCRIPTION, {"type": "object", "properties": {}, "additionalProperties": False},

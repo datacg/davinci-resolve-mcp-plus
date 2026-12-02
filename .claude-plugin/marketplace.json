@@ -1,15 +1,23 @@
 {
-  "name": "davinci-resolve-mcp",
-  "description": "DaVinci Resolve control for Claude Code (free edition supported)",
-  "owner": { "name": "kingjames", "url": "https://github.com/kingjamesch" },
+  "name": "davinci-resolve-mcp-plus",
+  "description": "DaVinci Resolve control for Claude Code, free edition included (macOS plugin; Windows uses install_windows.py)",
+  "owner": {
+    "name": "datacg",
+    "url": "https://github.com/datacg"
+  },
   "plugins": [
     {
       "name": "davinci-resolve",
       "source": "./",
-      "description": "33 MCP tools plus run_lua for DaVinci Resolve 21.1 (free or Studio), a Resolve conventions skill, and a one-time bridge setup command.",
-      "version": "0.2.0",
+      "description": "136 MCP tools plus run_lua for DaVinci Resolve 21 (free or Studio): editing, color, media, interchange, Fusion, audio and render, a Resolve conventions skill, and a one-time bridge setup command.",
+      "version": "1.0.0",
       "category": "productivity",
-      "tags": ["davinci-resolve", "video", "mcp", "lua"]
+      "tags": [
+        "davinci-resolve",
+        "video",
+        "mcp",
+        "lua"
+      ]
     }
   ]
 }
