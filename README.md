@@ -1,5 +1,7 @@
 # davinci-resolve-mcp-plus
 
+![Diagram: Claude talks to the MCP server (Python), which sends Lua to the bridge inside DaVinci Resolve; 137 tools for the Edit, Color, Fusion, Audio, Media Pool, and Render areas, on Windows and macOS, free edition supported](docs/cover.png)
+
 [![test](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml/badge.svg)](https://github.com/datacg/davinci-resolve-mcp-plus/actions/workflows/test.yml)
 
 Let Claude Code drive DaVinci Resolve 21 on Windows, free edition included. It has 137 tools, and every one of them was tested live on Resolve 21.2.0.6 free on Windows 11. They cover the Edit and Color pages, the media pool, projects and interchange, Fusion, audio, and render. It also runs on macOS and works with Studio.
