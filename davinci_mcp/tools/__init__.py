@@ -65,9 +65,26 @@ def register(name: str, description: str, schema: Optional[dict], annotations: d
     return decorator
 
 
+_PAGE_NOTE = "Opens the %s page and leaves it open. "
+
+
+def _note(description, note, marker):
+    """Put a note before the "Returns {...}" part of a description, once."""
+    if marker in description:
+        return description
+    head, sep, tail = description.rpartition("Returns {")
+    if not sep:
+        return description + " " + note.strip()
+    return head + note + sep + tail
+
+
 def lua_tool(name: str, description: str, schema: Optional[dict], annotations: dict, lua: str,
-             timeout: float = DEFAULT_TIMEOUT_S, max_kb: int = 64, group: str = None) -> None:
-    """Register a Lua-backed tool. ``lua`` runs after ``PRELUDE`` with ``args`` bound."""
+             timeout: float = DEFAULT_TIMEOUT_S, max_kb: int = 64, group: str = None, page: str = None) -> None:
+    """Register a Lua-backed tool. ``lua`` runs after ``PRELUDE`` with ``args`` bound. With ``page``, the
+    tool opens that Resolve page first and leaves it open, and its description says so."""
+    if page:
+        description = _note(description, _PAGE_NOTE % page.capitalize(), "Opens the %s page" % page.capitalize())
+        lua = "open_page(%r)\n%s" % (page, lua)
     code = PRELUDE + "\n" + lua
 
     def handler(client: BridgeClient, args: dict):

@@ -115,13 +115,14 @@ return { ok = true, timecode = tl:GetCurrentTimecode() }
 lua_tool(
     "create_timeline",
     "Create a timeline in the current project: empty, or built from the named media pool clips appended in "
-    "order (up to 100). Fails if the name is taken. Returns {ok, timeline, startFrame, endFrame}.",
+    "order (up to 100). Fails if the name is taken. The new timeline becomes the current one, as when it is "
+    "made in Resolve's menus. Returns {ok, timeline, startFrame, endFrame}.",
     _schema({
         "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Name for the new timeline."},
         "clipNames": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200},
                       "description": "Optional media pool clip names to put on the timeline, in order."},
     }, ["name"]),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="edit", lua=r'''
 local mp = need_project():GetMediaPool()
 local tl
 if args.clipNames and #args.clipNames > 0 then
@@ -134,6 +135,7 @@ end
 if not tl then
   fail("Resolve refused to create timeline '" .. tostring(args.name) .. "' (a timeline with that name may already exist).")
 end
+make_current(tl)
 return { ok = true, timeline = tl:GetName(), startFrame = tl:GetStartFrame(), endFrame = tl:GetEndFrame() }
 ''')
 
@@ -156,13 +158,6 @@ lua_tool(
 local tl = need_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 local count = tl:GetTrackCount(ttype) or 0
--- Windows fork: DeleteClips fails on a timeline that is not current, so switch to it first.
-local switched = nil
-local cur = need_project():GetCurrentTimeline()
-if not cur or cur:GetUniqueId() ~= tl:GetUniqueId() then
-  if not need_project():SetCurrentTimeline(tl) then fail("Resolve could not switch to timeline '" .. tl:GetName() .. "'.") end
-  switched = tl:GetName()
-end
 if tidx > count then
   fail("Track " .. ttype .. tidx .. " does not exist; the timeline has " .. count .. " " .. ttype .. " track(s).")
 end
@@ -240,7 +235,7 @@ lua_tool(
     "add_marker",
     "Add a marker at an ABSOLUTE timeline frame (see get_timeline_info for startFrame). The frame must be "
     "strictly after the timeline start frame and before the end frame, on clip content, with no existing "
-    "marker. Duration is in frames (default 1). Returns {ok, frame, color, name}.",
+    "marker. Duration is in frames (default 1). The timeline becomes the current one, so the change shows. Returns {ok, frame, color, name, switchedToTimeline?}.",
     _schema({
         "frame": {"type": "integer", "minimum": 0, "description": "Absolute timeline frame for the marker."},
         "color": {"type": "string", "enum": _MARKER_COLORS, "description": "Marker color."},
@@ -250,7 +245,7 @@ lua_tool(
         "customData": {"type": "string", "maxLength": 200, "description": "Custom data string (default empty)."},
         "timeline": _TIMELINE,
     }, ["frame", "color"]),
-    WRITE, timeout=30, lua=r'''
+    WRITE, timeout=30, page="edit", lua=r'''
 local tl = need_timeline(args.timeline)
 local frame = args.frame
 local s, e = tl:GetStartFrame(), tl:GetEndFrame()
@@ -259,20 +254,21 @@ if frame <= s or frame >= e then
        "' (strictly after startFrame " .. s .. " and before endFrame " .. e ..
        "; Resolve rejects the exact start frame).")
 end
+local switched = make_current(tl)
 local name = args.name or ""
 local ok = tl:AddMarker(frame, args.color, name, args.note or "", args.duration or 1, args.customData or "")
 if not ok then
   fail("AddMarker at frame " .. frame .. " failed: a marker already exists at that frame or the frame is not on clip content.")
 end
-return { ok = true, frame = frame, color = args.color, name = name }
+return { ok = true, frame = frame, color = args.color, name = name, switchedToTimeline = switched }
 ''')
 
 # 9. delete_markers
 lua_tool(
     "delete_markers",
     "Delete markers from a timeline (default: current) by exactly one of frame (absolute) or color. "
-    "Irreversible; color \"All\" removes every marker on the timeline. Requires confirm:true. "
-    "Returns {ok, deleted, remaining}.",
+    "Irreversible; color \"All\" removes every marker on the timeline. Requires confirm:true. The timeline becomes the current one, so the change shows. "
+    "Returns {ok, deleted, remaining, switchedToTimeline?}.",
     _schema({
         "confirm": _CONFIRM,
         "frame": {"type": "integer", "minimum": 0, "description": "Absolute frame of the one marker to delete."},
@@ -280,9 +276,10 @@ lua_tool(
                   "description": "Delete all markers of this color, or \"All\" for every marker."},
         "timeline": _TIMELINE,
     }, ["confirm"]),
-    DESTRUCTIVE, timeout=30, lua=r'''
+    DESTRUCTIVE, timeout=30, page="edit", lua=r'''
 if (args.frame ~= nil) == (args.color ~= nil) then fail("Give exactly one of frame or color.") end
 local tl = need_timeline(args.timeline)
+local switched = make_current(tl)
 local function count()
   local n = 0
   for _ in pairs(tl:GetMarkers() or {}) do n = n + 1 end
@@ -299,7 +296,7 @@ else
 end
 if not ok then fail("No marker matched " .. what .. " on timeline '" .. tostring(tl:GetName()) .. "'.") end
 local after = count()
-return { ok = true, deleted = before - after, remaining = after }
+return { ok = true, deleted = before - after, remaining = after, switchedToTimeline = switched }
 ''')
 
 # 10. insert_timeline_element
@@ -312,7 +309,7 @@ lua_tool(
                  "description": "Which kind of element to insert."},
         "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Exact Effects Library name."},
     }, ["kind", "name"]),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="edit", lua=r'''
 local tl = need_timeline(nil)
 local it
 if args.kind == "title" then it = tl:InsertTitleIntoTimeline(args.name)
@@ -347,17 +344,12 @@ lua_tool(
                           "description": "Item names in the same order as itemIndexes; the delete is refused on any mismatch."},
         "timeline": _TIMELINE,
     }, ["confirm", "trackType", "trackIndex", "itemIndexes"]),
-    DESTRUCTIVE, timeout=60, lua=r'''
+    DESTRUCTIVE, timeout=60, page="edit", lua=r'''
 local tl = need_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 local count = tl:GetTrackCount(ttype) or 0
 -- Windows fork: DeleteClips fails on a timeline that is not current, so switch to it first.
-local switched = nil
-local cur = need_project():GetCurrentTimeline()
-if not cur or cur:GetUniqueId() ~= tl:GetUniqueId() then
-  if not need_project():SetCurrentTimeline(tl) then fail("Resolve could not switch to timeline '" .. tl:GetName() .. "'.") end
-  switched = tl:GetName()
-end
+local switched = make_current(tl)
 if tidx > count then
   fail("Track " .. ttype .. tidx .. " does not exist; the timeline has " .. count .. " " .. ttype .. " track(s).")
 end
