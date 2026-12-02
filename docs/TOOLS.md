@@ -22,6 +22,16 @@ Measure the loudness of audio timeline items (integrated LUFS and true peak dBFS
 | `standard` | string | no | one of `ITU-R BS.1770-1`, `ITU-R BS.1770-4`, `ATSC A/85`, `EBU R128`, `OP-59`, `TR-B32`, `AGCOM 219/09/CSP`, `Netflix`, `YouTube`, `Disney - 2.0`, `Disney - 5.1+`, `TencentVideo` | Loudness standard (default EBU R128). |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### get_clip_audio_mapping
+
+read-only, idempotent
+
+Read the audio mapping of a media pool clip, as in Clip Attributes > Audio: the embedded channel count, linked audio files (from auto_sync_audio, with their offset in samples) and each audio track's format, source channels and mute state. Returns {clip, id, mapping:{embedded_audio_channels, linked_audio, track_mapping}}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `clip` | object | yes |  | Media pool clip, by id (preferred) or name. |
+
 ### get_clip_properties
 
 read-only, idempotent
@@ -51,6 +61,20 @@ read-only, idempotent
 Report the database in use and every database added to Resolve (type Disk or PostgreSQL, name, and IP address for PostgreSQL). Switching databases is not offered: it closes the open project. Returns {current:{type, name, ip}, databases:[{type, name, ip}]}.
 
 No arguments.
+
+### get_item_audio_mapping
+
+read-only, idempotent
+
+Read the source channel mapping of an item on an audio track: the one track the item plays, with its format, source channels and mute state, plus the source's embedded and linked channels. Returns {timeline, item, mapping}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
 ### get_item_effects
 
@@ -488,6 +512,22 @@ Line up clips on different tracks by timecode or by audio waveform, like the cli
 | `using` | string | no | one of `timecode`, `waveform` | Default timecode. |
 | `waveformTrack` | string | no | maxLength 10 | Channel number, "mix" or "automatic" (waveform only). |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### auto_sync_audio
+
+write, not idempotent
+
+Sync separately recorded audio to video clips in the media pool (Auto Sync Audio), by waveform or by timecode. Give at least one video clip and one audio clip. The audio file is linked to the video clip as an audio track, with its offset in samples; no new clip is made, and a second sync replaces the link. Without retainEmbeddedAudio the video clip plays only the synced audio; with it, the camera's own audio stays as the first track. Opens the Media page and leaves it open. Returns {ok, mode, clips:[{clip, id, mapping}]} with the video clips' mappings read back.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `clips` | array | yes | minItems 2; maxItems 200 | Video and audio clips to sync. |
+| `clips[].name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
+| `clips[].id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
+| `mode` | string | no | one of `waveform`, `timecode` | Sync by (default waveform). |
+| `channel` | integer | no | min 1; max 64 | Waveform mode: the audio channel to compare (default 1). |
+| `retainEmbeddedAudio` | boolean | no |  | Keep the video clip's own audio (default false). |
+| `retainVideoMetadata` | boolean | no |  | Keep the video clip's metadata (default false). |
 
 ### copy_grade
 
@@ -1384,6 +1424,20 @@ Rename one media pool clip, set or clear its clip color, clear flags (one color 
 | `clearFlags` | string | no | one of `All`, `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Remove flags of this color, or "All". |
 | `addFlags` | array | no | maxItems 16; items: string (one of `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream`) | Flag colors to add. |
 
+### set_clip_audio_mapping
+
+write, not idempotent
+
+Set the audio tracks of a media pool clip (Clip Attributes > Audio). tracks replaces the whole list, so it can also change how many tracks the clip has. Channel numbers count the embedded channels first, then each linked audio file's (see get_clip_audio_mapping). A channel past the source's count is refused: Resolve would accept it and leave the channel unconnected. Timeline items already cut from the clip keep their own mapping. Opens the Media page and leaves it open. Returns {ok, clip, mapping}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `clip` | object | yes |  | Media pool clip, by id (preferred) or name. |
+| `tracks` | array | yes | minItems 1; maxItems 36 | Audio tracks in order: [{type, channels, mute}]. |
+| `tracks[].type` | string | yes | one of `adaptive_1`, `mono`, `adaptive_2`, `stereo`, `adaptive_3`, `lcr`, `lrc`, `adaptive_4`, `lcrs`, `lrcs`, `quad`, `5.0`, `5.0_film`, `adaptive_5`, `5.1`, `5.1_film`, `adaptive_6`, `7.0`, `7.0_film`, `adaptive_7`, `7.1`, `7.1_film`, `adaptive_8`, `adaptive_9`, `adaptive_10`, `adaptive_11`, `adaptive_12`, `adaptive_13`, `adaptive_14`, `adaptive_15`, `adaptive_16`, `adaptive_17`, `adaptive_18`, `adaptive_19`, `adaptive_20`, `adaptive_21`, `adaptive_22`, `adaptive_23`, `adaptive_24`, `adaptive_25`, `adaptive_26`, `adaptive_27`, `adaptive_28`, `adaptive_29`, `adaptive_30`, `adaptive_31`, `adaptive_32`, `adaptive_33`, `adaptive_34`, `adaptive_35`, `adaptive_36` | Track format; it sets how many channels the track takes (mono 1, stereo 2, 5.1 6, 7.1 8, adaptive_N N). |
+| `tracks[].channels` | array | yes | minItems 1; maxItems 36; items: integer (min 0) | Source channel for each channel of the track, 1-based across the clip's embedded channels and then its linked audio files; 0 leaves a channel unconnected. The list length must match the format. |
+| `tracks[].mute` | boolean | no |  | Mute the track (default false). |
+
 ### set_clip_metadata
 
 write, idempotent
@@ -1476,6 +1530,23 @@ Set the label of one still of a gallery or PowerGrade album (default: the curren
 | `index` | integer | yes | min 1 | 1-based still number (see list_gallery_stills). |
 | `label` | string | yes | maxLength 200 | New label. |
 | `album` | string | no | minLength 1; maxLength 200 | Still or PowerGrade album name from list_gallery_stills (default: the current album). |
+
+### set_item_audio_mapping
+
+write, not idempotent
+
+Set which source channels an item on an audio track plays, and its format and mute state (one track per item; Resolve refuses more). Channel numbers count the source's embedded channels first, then its linked audio files' (see get_item_audio_mapping); a channel past that count is refused. Opens the Fairlight page and leaves it open. Returns {ok, timeline, item, mapping}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `type` | string | yes | one of `adaptive_1`, `mono`, `adaptive_2`, `stereo`, `adaptive_3`, `lcr`, `lrc`, `adaptive_4`, `lcrs`, `lrcs`, `quad`, `5.0`, `5.0_film`, `adaptive_5`, `5.1`, `5.1_film`, `adaptive_6`, `7.0`, `7.0_film`, `adaptive_7`, `7.1`, `7.1_film`, `adaptive_8`, `adaptive_9`, `adaptive_10`, `adaptive_11`, `adaptive_12`, `adaptive_13`, `adaptive_14`, `adaptive_15`, `adaptive_16`, `adaptive_17`, `adaptive_18`, `adaptive_19`, `adaptive_20`, `adaptive_21`, `adaptive_22`, `adaptive_23`, `adaptive_24`, `adaptive_25`, `adaptive_26`, `adaptive_27`, `adaptive_28`, `adaptive_29`, `adaptive_30`, `adaptive_31`, `adaptive_32`, `adaptive_33`, `adaptive_34`, `adaptive_35`, `adaptive_36` | Track format; it sets how many channels the track takes (mono 1, stereo 2, 5.1 6, 7.1 8, adaptive_N N). |
+| `channels` | array | yes | minItems 1; maxItems 36; items: integer (min 0) | Source channel for each channel of the track, 1-based across the clip's embedded channels and then its linked audio files; 0 leaves a channel unconnected. The list length must match the format. |
+| `mute` | boolean | no |  | Mute the track (default false). |
 
 ### set_item_color_group
 

@@ -178,7 +178,7 @@ __all__ = ["TOOLS", "ToolError", "ToolSpec", "register", "lua_tool", "ordered_to
 
 # -- module loading ---------------------------------------------------------------------------------
 
-TOOL_MODULES = ("status", "timelines", "editing", "edit_extras", "edit_more", "color", "color_more", "mediapool", "media_extras", "interchange", "interchange_more", "fusion_audio", "render", "docs_tool", "run_lua")
+TOOL_MODULES = ("status", "timelines", "editing", "edit_extras", "edit_more", "color", "color_more", "mediapool", "media_extras", "interchange", "interchange_more", "fusion_audio", "audio_more", "render", "docs_tool", "run_lua")
 
 
 def load_all(strict: bool = True) -> List[str]:
