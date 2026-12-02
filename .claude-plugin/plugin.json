@@ -1,16 +1,27 @@
 {
   "name": "davinci-resolve",
-  "version": "0.2.0",
-  "description": "Drive the free edition of DaVinci Resolve 21.1 from Claude Code through a Lua bridge: 33 MCP tools plus run_lua, a Resolve skill, and a /davinci-resolve:setup command.",
-  "author": { "name": "kingjames", "url": "https://github.com/kingjamesch" },
-  "homepage": "https://github.com/kingjamesch/davinci-resolve-mcp",
-  "repository": "https://github.com/kingjamesch/davinci-resolve-mcp",
+  "version": "1.0.0",
+  "description": "Drive DaVinci Resolve 21 (free edition included) from Claude Code through a Lua bridge, on macOS and Windows: 136 MCP tools plus run_lua, a Resolve skill, and a /davinci-resolve:setup command.",
+  "author": {
+    "name": "datacg",
+    "url": "https://github.com/datacg"
+  },
+  "homepage": "https://github.com/datacg/davinci-resolve-mcp-plus",
+  "repository": "https://github.com/datacg/davinci-resolve-mcp-plus",
   "license": "MIT",
-  "keywords": ["davinci-resolve", "mcp", "video-editing", "lua", "claude-code"],
+  "keywords": [
+    "davinci-resolve",
+    "mcp",
+    "video-editing",
+    "lua",
+    "claude-code"
+  ],
   "mcpServers": {
     "davinci": {
       "command": "/usr/bin/python3",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/server.py"]
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server.py"
+      ]
     }
   }
 }

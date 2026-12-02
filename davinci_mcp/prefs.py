@@ -10,8 +10,12 @@ import os
 import re
 from typing import Dict, Optional, Tuple
 
-PROFILES_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming")),
-                            "Blackmagic Design", "DaVinci Resolve", "Support", "Fusion", "Profiles")  # Windows port
+if os.name == "nt":
+    PROFILES_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming")),
+                                "Blackmagic Design", "DaVinci Resolve", "Support", "Fusion", "Profiles")
+else:  # macOS
+    PROFILES_DIR = os.path.expanduser(
+        "~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Profiles")
 PREFS_FILE_NAME = "Fusion.prefs"
 KEYS = ("CMCP_Resp", "CMCP_Session", "CMCP_Owner", "CMCP_Beat", "CMCP_Stop")
 _KEY_RES = {k: re.compile(r"\b" + k + r' = "([^"\r\n]*)"') for k in KEYS}

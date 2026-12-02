@@ -36,7 +36,7 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_marketplace_json(self):
         m = json.load(open(os.path.join(ROOT, ".claude-plugin", "marketplace.json"), encoding="utf-8"))
-        self.assertEqual(m["name"], "davinci-resolve-mcp")
+        self.assertEqual(m["name"], "davinci-resolve-mcp-plus")
         self.assertIn("name", m["owner"])
         entry = m["plugins"][0]
         self.assertEqual(entry["name"], "davinci-resolve")
@@ -45,9 +45,9 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_registry_server_json(self):
         r = json.load(open(os.path.join(ROOT, "server.json"), encoding="utf-8"))
-        self.assertEqual(r["name"], "io.github.kingjamesch/davinci-resolve-mcp")
+        self.assertEqual(r["name"], "io.github.datacg/davinci-resolve-mcp-plus")
         self.assertEqual(r["version"], __version__)
-        self.assertEqual(r["repository"]["url"], "https://github.com/kingjamesch/davinci-resolve-mcp")
+        self.assertEqual(r["repository"]["url"], "https://github.com/datacg/davinci-resolve-mcp-plus")
         self.assertLessEqual(len(r["description"]), 100)  # registry limit
         self.assertTrue(r["$schema"].startswith("https://static.modelcontextprotocol.io/schemas/"))
 

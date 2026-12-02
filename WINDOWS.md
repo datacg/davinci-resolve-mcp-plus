@@ -1,6 +1,6 @@
 # Windows port
 
-Port of the Lua-bridge MCP for DaVinci Resolve to Windows, tested on Resolve 21.2.0.6 (free edition), Windows 11.
+Windows notes for davinci-resolve-mcp-plus: what changed from the upstream macOS project, the tools this project added, and what the tests on Resolve 21.2.0.6 (free edition) and Windows 11 found. The README covers install and use on both systems.
 
 ## What changed from upstream
 
@@ -16,6 +16,7 @@ Port of the Lua-bridge MCP for DaVinci Resolve to Windows, tested on Resolve 21.
 - `transport.py`, `bridge/Claude_MCP_Bridge.lua`: the client no longer removes a request folder as soon as it reads the answer. The bridge lists that folder with `MediaStorage:GetSubFolderList`, and Resolve 21.2 crashed three times when the folder was removed right after a request that switched pages. Each time, Resolve's log (`ResolveDebug.txt`) showed `Path <inbox>\<id> not found` for that same request just before the crash dump; the id carries the time of the request, which matched the crash. Folders now stay for 30 seconds (`LINGER_S`) and later calls remove them. The bridge keeps two generations of the ids it has handled, so it never runs a request that is still on disk again. After the change, 40 requests that each switched pages and moved a clip, the full test of the new tools, and 80 calls that alternated Color and Edit tools ran without a crash.
 - `tools/timelines.py`: `delete_timeline_items` makes its timeline the current one first, because `DeleteClips` fails on any other, and `export_timeline` refuses a folder at the path (an FCPXML 1.10 bundle). See "Checked on Resolve 21.2".
 - `tools/timelines.py`, `tools/mediapool.py`, `tools/render.py`: the write tools open the page of their feature and leave it open, as the fork's own tools do (see the page note under "Tools added in this fork"). `create_timeline`, `add_marker` and `delete_markers` also make their timeline the current one, so the change shows. `open_page` and `make_current` moved into the shared prelude in `_lua.py`, and `lua_tool` takes a `page` argument that adds the switch and the note in the description.
+- `transport.py`, `prefs.py`, `docs.py`, `tools/status.py`: since 1.0.0 the code picks the Windows or the macOS branch at run time (`os.name`), so one copy runs on both. The macOS branch is the upstream code, unchanged: `fcntl` for the lock, `os.kill` for the process check, `pgrep` for Resolve, the `~/Library` paths, and 120-byte request chunks.
 - `tests/`: the Lua compile and bridge round-trip tests find `fuscript` on Windows too, and the macOS-only checks in `test_install.py` and `test_server.py` are skipped or adapted there. See Tests.
 
 ## Tools added in this fork
@@ -218,7 +219,6 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 
 ### Housekeeping
 
-- `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `server.json` and `CHANGELOG.md` still describe the upstream release (version 0.2.0, 33 tools, install from kingjamesch/davinci-resolve-mcp). Decide whether this fork gets its own version and listing.
 - The transport fixes (re-reading `Fusion.prefs`, confirming "bridge not running") and the Windows path fix could be offered upstream to kingjamesch/davinci-resolve-mcp as a pull request.
 - After a merge, update the running copy with `install_windows.py` (see Install) and restart Claude Code.
 
@@ -238,4 +238,4 @@ Register the server with `<python> -I ~\mcp\resolve-mcp\app\server.py`. Restart 
 
 ## Tests
 
-All tests pass on Windows. The Lua compile tests and the bridge round-trip tests find `fuscript` in the Windows install too (`tests/fuscript.py`), and the round-trip harness lists folders with `dir` on Windows. `test_server.py` runs the server with the running Python when `/usr/bin/python3` does not exist, and `test_install.py` skips the Unix 0700 mode checks on Windows, which does not apply them.
+All tests pass on Windows. The Lua compile tests and the bridge round-trip tests find `fuscript` in the Windows install too (`tests/fuscript.py`), and the round-trip harness lists folders with `dir` on Windows. `test_server.py` runs the server with the running Python when `/usr/bin/python3` does not exist, and `test_install.py` skips the Unix 0700 mode checks on Windows, which does not apply them. `test_platforms.py` loads the package in a fresh Python process for each system and checks the paths, chunk size, process name, and lock; on Windows it stands in for `fcntl` to check the macOS branch.
