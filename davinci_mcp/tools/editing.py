@@ -142,6 +142,14 @@ local function item_props(it)
   if type(it.GetProperties) == "function" then return it:GetProperties() or {} end
   return it:GetProperty() or {}
 end
+-- Write tools open the page their feature belongs to and leave it open. Resolve 21.2 refuses some calls
+-- on another page (ExportLUT outside the Color page), and leaving the page as it is means no page switch
+-- follows a change to the timeline (see WINDOWS.md, the transport crash).
+local function open_page(page)
+  if resolve:GetCurrentPage() ~= page and not resolve:OpenPage(page) then
+    fail("Resolve could not open the " .. page .. " page.")
+  end
+end
 local function sorted_markers(m)
   local keys, out = {}, {}
   for k in pairs(m or {}) do if type(k) == "number" then keys[#keys + 1] = k end end
@@ -161,21 +169,33 @@ def _schema(props, required=None):
 
 
 _SWITCH_NOTE = "The timeline becomes the current one (Resolve edits tracks reliably only there). "
+_PAGE_NOTE = "Opens the %s page and leaves it open. "
 
 
-def _tool(name, description, schema, annotations, lua, timeout=30):
+def _note(description, note, marker):
+    if marker in description:
+        return description
+    head, sep, tail = description.rpartition("Returns {")
+    if not sep:
+        return description + " " + note.strip()
+    return head + note + sep + tail
+
+
+def _tool(name, description, schema, annotations, lua, timeout=30, page=None, helpers=""):
     if "need_active_timeline" in lua or "need_item(args, true)" in lua:
-        if "becomes the current one" not in description:
-            head, sep, tail = description.rpartition("Returns {")
-            description = head + _SWITCH_NOTE + sep + tail
-    lua_tool(name, description, schema, annotations, timeout=timeout, lua=_HELPERS + lua)
+        description = _note(description, _SWITCH_NOTE, "becomes the current one")
+    if page:
+        description = _note(description, _PAGE_NOTE % page.capitalize(), "Opens the %s page" % page.capitalize())
+        lua = "open_page(%r)\n%s" % (page, lua)
+    lua_tool(name, description, schema, annotations, timeout=timeout, lua=_HELPERS + helpers + lua)
 
 
 # 1. get_timeline_item
 _tool(
     "get_timeline_item",
     "Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, "
-    "timing, clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) "
+    "timing, unused media before and after the edit points (handles, used by trim_timeline_item), speed, "
+    "clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) "
     "and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and "
     "generators may expose no properties. Returns {timeline, track, index, name, ...}.",
     _schema(dict(_ITEM_ADDRESS), _ITEM_REQUIRED), READ_ONLY, lua=r'''
@@ -202,6 +222,8 @@ return {
   uniqueId = it:GetUniqueId(),
   start = it:GetStart(), ["end"] = it:GetEnd(), duration = it:GetDuration(),
   sourceStartFrame = it:GetSourceStartFrame(), sourceEndFrame = it:GetSourceEndFrame(),
+  handles = { left = it:GetLeftOffset(), right = it:GetRightOffset() },
+  speed = (function() local ok, sp = pcall(function() return it:GetSpeed() end) return ok and sp or nil end)(),
   mediaPoolItem = mp and mp:GetName() or nil,
   clipColor = (color ~= nil and color ~= "") and color or nil,
   flags = it:GetFlagList() or {},
@@ -227,7 +249,7 @@ _tool(
         "description": "Property name -> new value. Enum properties take the constant name without its prefix, "
                        "e.g. CompositeMode \"SCREEN\", Scaling \"FIT\"."}),
             _ITEM_REQUIRED + ["properties"]),
-    WRITE_IDEMPOTENT, lua=r'''
+    WRITE_IDEMPOTENT, page="edit", lua=r'''
 local enumPrefix = { CompositeMode = "COMPOSITE_", Scaling = "SCALE_", ResizeFilter = "RESIZE_FILTER_",
   RetimeProcess = "RETIME_", MotionEstimation = "MOTION_EST_", DynamicZoomEase = "DYNAMIC_ZOOM_EASE_" }
 local want = {}
@@ -282,7 +304,7 @@ _tool(
                  addFlags={"type": "array", "maxItems": 16, "items": {"type": "string", "enum": _FLAG_COLORS},
                            "description": "Flag colors to add."}),
             _ITEM_REQUIRED),
-    WRITE, lua=r'''
+    WRITE, page="edit", lua=r'''
 if args.name == nil and args.clipColor == nil and args.enabled == nil and args.clearFlags == nil
    and (args.addFlags == nil or #args.addFlags == 0) then
   fail("Give at least one of name, clipColor, enabled, clearFlags or addFlags.")
@@ -322,7 +344,7 @@ _tool(
                            "description": "Duration in frames (default 1)."},
                  customData={"type": "string", "maxLength": 200, "description": "Custom data string (default empty)."}),
             _ITEM_REQUIRED + ["frame", "color"]),
-    WRITE, lua=r'''
+    WRITE, page="edit", lua=r'''
 local tl, it = need_item(args, true)
 local name = args.markerName or ""
 local ok = it:AddMarker(args.frame, args.color, name, args.note or "", args.duration or 1, args.customData or "")
@@ -344,7 +366,7 @@ _tool(
                  color={"type": "string", "enum": ["All"] + _MARKER_COLORS,
                         "description": "Delete all markers of this color, or \"All\"."}),
             ["confirm"] + _ITEM_REQUIRED),
-    DESTRUCTIVE, lua=r'''
+    DESTRUCTIVE, page="edit", lua=r'''
 if (args.frame ~= nil) == (args.color ~= nil) then fail("Give exactly one of frame or color.") end
 local tl, it = need_item(args, true)
 local function count() local n = 0 for _ in pairs(it:GetMarkers() or {}) do n = n + 1 end return n end
@@ -399,7 +421,7 @@ _tool(
                               "description": "Audio channel layout (audio tracks only, default stereo)."},
              "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Name for the new track."},
              "timeline": _TIMELINE}, ["trackType"]),
-    WRITE, lua=r'''
+    WRITE, page="edit", lua=r'''
 if args.audioSubType ~= nil and args.trackType ~= "audio" then fail("audioSubType applies to audio tracks only.") end
 local tl = need_active_timeline(args.timeline)
 local before = tl:GetTrackCount(args.trackType) or 0
@@ -425,7 +447,7 @@ _tool(
              "enabled": {"type": "boolean", "description": "Enable (true) or disable (false) the track."},
              "locked": {"type": "boolean", "description": "Lock (true) or unlock (false) the track."},
              "timeline": _TIMELINE}, ["trackType", "trackIndex"]),
-    WRITE_IDEMPOTENT, lua=r'''
+    WRITE_IDEMPOTENT, page="edit", lua=r'''
 if args.name == nil and args.enabled == nil and args.locked == nil then
   fail("Give at least one of name, enabled or locked.")
 end
@@ -460,7 +482,7 @@ _tool(
              "allowNonEmpty": {"type": "boolean",
                                "description": "Also delete a track that still holds items (default false)."},
              "timeline": _TIMELINE}, ["confirm", "trackType", "trackIndex"]),
-    DESTRUCTIVE, lua=r'''
+    DESTRUCTIVE, page="edit", lua=r'''
 local tl = need_active_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 need_track(tl, ttype, tidx)
@@ -484,7 +506,7 @@ _tool(
     "timeline stays the current one. Returns {ok, source, timeline, currentTimeline}.",
     _schema({"newName": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Name for the copy."},
              "timeline": _TIMELINE}, ["newName"]),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="edit", lua=r'''
 if find_timeline(args.newName) then fail("A timeline named '" .. args.newName .. "' already exists.") end
 local src = need_timeline(args.timeline)
 local p = need_project()
@@ -514,7 +536,7 @@ _tool(
                                "pattern": "^[0-9]{2}:[0-9]{2}:[0-9]{2}[:;][0-9]{2}$", "patternHint": "HH:MM:SS:FF",
                                "description": "Start timecode inside the compound clip (default Resolve's)."},
              "timeline": _TIMELINE}, ["trackType", "trackIndex", "itemIndexes"]),
-    WRITE, timeout=60, lua=r'''
+    WRITE, timeout=60, page="edit", lua=r'''
 local tl = need_active_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 need_track(tl, ttype, tidx)

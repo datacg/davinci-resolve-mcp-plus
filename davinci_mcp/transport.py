@@ -31,6 +31,7 @@ BEAT_STALE_S = 45.0
 DEFAULT_TIMEOUT_S = 30.0
 MAX_TIMEOUT_S = 600.0
 STALE_REQUEST_S = 300.0      # startup cleanup removes only request folders older than this
+LINGER_S = 30.0              # Windows port: a handled request folder stays this long before it is removed
 LOCK_WAIT_S = 660.0          # another server may hold the lock for a whole long request
 RESOLVE_NOT_RUNNING = "DaVinci Resolve is not running."
 BRIDGE_NOT_RUNNING = ("The Resolve bridge is not running. In DaVinci Resolve click Workspace > "
@@ -239,12 +240,38 @@ class BridgeClient:
         return final
 
     def _cleanup(self, req_id: str) -> None:
-        shutil.rmtree(os.path.join(self.inbox, req_id), ignore_errors=True)
+        # Windows port: the request folder is not removed now. The bridge lists it with
+        # MediaStorage:GetSubFolderList, and Resolve 21.2 crashed three times when the folder was
+        # removed right after a request that switched pages: its log then shows "Path <inbox>\<id> not
+        # found" for that request just before the crash. Folders are removed once older than LINGER_S;
+        # the bridge remembers handled ids, so it does not run them again.
         shutil.rmtree(os.path.join(self.inbox, req_id + ".tmp"), ignore_errors=True)
         try:
             os.remove(self.pending)
         except OSError:
             pass
+        self._prune(keep=req_id)
+
+    def _prune(self, keep: str = None) -> int:
+        """Remove handled request folders older than LINGER_S (the caller holds the process lock)."""
+        removed = 0
+        now = time.time()
+        try:
+            names = os.listdir(self.inbox)
+        except OSError:
+            return 0
+        for name in names:
+            if name == keep or name.endswith(".tmp"):
+                continue
+            path = os.path.join(self.inbox, name)
+            try:
+                if not os.path.isdir(path) or now - os.stat(path).st_mtime <= LINGER_S:
+                    continue
+            except OSError:
+                continue
+            shutil.rmtree(path, ignore_errors=True)
+            removed += 1
+        return removed
 
     def _wait_response(self, req_id: str, timeout: float) -> dict:
         deadline = time.monotonic() + timeout
