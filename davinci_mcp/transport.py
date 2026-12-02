@@ -24,6 +24,7 @@ STATE_DIR_DEFAULT = os.environ.get("DAVINCI_MCP_STATE_DIR") or os.path.expanduse
 PROFILES_DIR_DEFAULT = os.environ.get("DAVINCI_MCP_PROFILES_DIR") or None   # None -> prefs.PROFILES_DIR
 CHUNK_BYTES = 48             # Windows port: keeps every request path under MAX_PATH (260)
 POLL_S = 0.015
+REREAD_S = 0.25              # Windows port: re-read Fusion.prefs this often even if its signature is unchanged
 PING_TIMEOUT_S = 3.0
 BEAT_STALE_S = 45.0
 DEFAULT_TIMEOUT_S = 30.0
@@ -236,13 +237,18 @@ class BridgeClient:
         if not path:
             raise BridgeNotRunning(BRIDGE_NOT_RUNNING)
         last_sig = None
+        last_read = 0.0
         while True:
             sig = prefs.file_signature(path)
             if sig is None:
                 path = self.prefs_path() or path
                 sig = prefs.file_signature(path)
-            if sig is not None and sig != last_sig:
+            # Windows port: a read can land while Fusion is still rewriting the file, and the finished
+            # file may keep that signature, so a changed signature alone misses the answer now and then.
+            # Re-read every REREAD_S as well.
+            if sig is not None and (sig != last_sig or time.monotonic() - last_read >= REREAD_S):
                 last_sig = sig
+                last_read = time.monotonic()
                 text = prefs.read_text(path)
                 if text:
                     keys = prefs.extract_keys(text)

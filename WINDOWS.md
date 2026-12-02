@@ -10,6 +10,22 @@ Port of the Lua-bridge MCP for DaVinci Resolve to Windows, tested on Resolve 21.
 - `tools/status.py`: checks for `Resolve.exe` with `tasklist` instead of `pgrep`.
 - `bridge/Claude_MCP_Bridge.lua`: keeps the separator of the stamped state dir. On Windows, `MediaStorage:GetSubFolderList` returns nothing for `/`-separated paths, even though `bmd.fileexists` accepts them.
 - `install_windows.py`: the new installer.
+- `transport.py`: the client re-reads `Fusion.prefs` every 250 ms even when the file signature has not changed. Before this, a read that landed while Fusion was rewriting the file missed the answer and the call hung for its full timeout (about 3% of calls; 0 in 300 after the fix).
+- `_lua.py`: `is_abs()` accepts `C:/`, `C:\` and UNC paths. `import_media` and `export_timeline` accepted only paths that start with `/`, which rejected every Windows path.
+
+## Tools added in this fork
+
+`editing.py` adds 11 tools for editing on the Edit page, tested on Resolve 21.2.0.6 free:
+
+- `get_timeline_item`, `set_timeline_item_properties` (transform, crop, opacity, composite mode, scaling, retime, clip audio) and `set_timeline_item_attributes` (name, clip color, enabled, flags).
+- `add_item_marker` and `delete_item_markers` for markers on a clip.
+- `list_tracks`, `add_track`, `set_track` (name, enabled, locked) and `delete_track`.
+- `duplicate_timeline` and `create_compound_clip`.
+
+Two Resolve 21.2 behaviours shape them:
+
+- Track edits apply only to the current timeline, and track enabled/locked states read wrong on any other. The write tools make their timeline the current one and say so in `switchedToTimeline`. `list_tracks` leaves those states out for a timeline that is not current.
+- `SetProperties` rejects the whole table when one key does not apply to the item (an audio key on a still, for example), so `set_timeline_item_properties` sets one key at a time and reports the rest in `notApplied`.
 
 ## Install
 

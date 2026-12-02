@@ -53,6 +53,20 @@ Describe a timeline (default: current): name, start/current timecode, frames, fr
 |---|---|---|---|---|
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### get_timeline_item
+
+read-only, idempotent
+
+Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, timing, clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and generators may expose no properties. Returns {timeline, track, index, name, ...}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### get_timeline_items
 
 read-only, idempotent
@@ -117,6 +131,17 @@ List every timeline in the current project with its index, name, absolute start/
 
 No arguments.
 
+### list_tracks
+
+read-only, idempotent
+
+List the tracks of a timeline (default: current), optionally of one type: 1-based index, name, enabled, locked, audio subtype and item count. Resolve reports enabled/locked correctly only for the current timeline, so they are left out for any other. Returns {timeline, isCurrentTimeline, tracks:[{type, index, name, enabled, locked, subType, itemCount}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | no | one of `video`, `audio`, `subtitle` | Only this track type (default all). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### resolve_status
 
 read-only, idempotent
@@ -140,6 +165,26 @@ Search Blackmagic's shipped DaVinci Resolve scripting API reference (method sign
 ## Write tools
 
 These tools change Resolve or the project. Tools marked DESTRUCTIVE need `confirm: true`.
+
+### add_item_marker
+
+write, not idempotent
+
+Add a marker to one timeline item (it travels with the clip). The frame is counted the way Resolve counts item markers: an offset inside the clip's source, so check an existing marker's frame with get_timeline_item when unsure. Fails if a marker already exists there. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, frame, color, name}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `frame` | integer | yes | min 0 | Frame offset inside the item for the marker. |
+| `color` | string | yes | one of `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Marker color. |
+| `markerName` | string | no | maxLength 200 | Marker name (default empty). |
+| `note` | string | no | maxLength 2000 | Marker note (default empty). |
+| `duration` | integer | no | min 1; max 100000 | Duration in frames (default 1). |
+| `customData` | string | no | maxLength 200 | Custom data string (default empty). |
 
 ### add_marker
 
@@ -174,6 +219,19 @@ Queue a render job for the current (or a named) timeline into an existing absolu
 | `markOut` | integer | no | min 0 | Last frame to render, absolute timeline frame. |
 | `timeline` | string | no | maxLength 200 | Timeline name to render; it becomes the current timeline. Default: the current timeline. |
 
+### add_track
+
+write, not idempotent
+
+Add a track at the top of its type on a timeline (default: current); audio tracks take an optional subtype (default stereo) and any track an optional name. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, index, name}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type to add. |
+| `audioSubType` | string | no | one of `mono`, `stereo`, `5.1`, `5.1film`, `7.1`, `7.1film`, `adaptive1`, `adaptive2`, `adaptive3`, `adaptive4`, `adaptive5`, `adaptive6`, `adaptive7`, `adaptive8`, `adaptive9`, `adaptive10`, `adaptive11`, `adaptive12`, `adaptive13`, `adaptive14`, `adaptive15`, `adaptive16`, `adaptive17`, `adaptive18`, `adaptive19`, `adaptive20`, `adaptive21`, `adaptive22`, `adaptive23`, `adaptive24` | Audio channel layout (audio tracks only, default stereo). |
+| `name` | string | no | minLength 1; maxLength 200 | Name for the new track. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### append_clips_to_timeline
 
 write, not idempotent
@@ -191,6 +249,22 @@ Append media pool clips to the end of a timeline (the current one unless timelin
 | `clips[].recordFrame` | integer | no | min 0 | Timeline frame to place the clip at. |
 | `clips[].mediaType` | integer | no | one of `1`, `2` | 1 = video only, 2 = audio only (default both). |
 | `timeline` | string | no | maxLength 500 | Timeline name to switch to first (default: the current timeline). |
+
+### create_compound_clip
+
+write, not idempotent
+
+Replace items on one track with a compound clip (also added to the media pool). Items are 1-based positions from get_timeline_items; pass expectedNames so the call is refused if the track changed. Undo with Resolve's Undo or Decompose in Place. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, start, end}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndexes` | array | yes | minItems 1; maxItems 100; items: integer (min 1) | 1-based item positions to combine. |
+| `expectedNames` | array | no | maxItems 100; items: string (maxLength 500) | Item names in the same order as itemIndexes; refused on any mismatch. |
+| `name` | string | no | minLength 1; maxLength 200 | Compound clip name. |
+| `startTimecode` | string | no | maxLength 11; pattern `^[0-9]{2}:[0-9]{2}:[0-9]{2}[:;][0-9]{2}$` | Start timecode inside the compound clip (default Resolve's). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
 ### create_media_pool_folder
 
@@ -213,6 +287,23 @@ Create a timeline in the current project: empty, or built from the named media p
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Name for the new timeline. |
 | `clipNames` | array | no | maxItems 100; items: string (maxLength 200) | Optional media pool clip names to put on the timeline, in order. |
+
+### delete_item_markers
+
+DESTRUCTIVE, not idempotent
+
+Delete markers from one timeline item by exactly one of frame (as listed by get_timeline_item) or color ("All" removes every marker on the item). Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, deleted, remaining}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `frame` | integer | no | min 0 | Frame of the one marker to delete. |
+| `color` | string | no | one of `All`, `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Delete all markers of this color, or "All". |
 
 ### delete_markers
 
@@ -251,6 +342,32 @@ Delete items from one track by their 1-based positions as returned by get_timeli
 | `trackIndex` | integer | yes | min 1 | 1-based track number. |
 | `itemIndexes` | array | yes | minItems 1; maxItems 50; items: integer (min 1) | 1-based item positions on the track, as returned by get_timeline_items. |
 | `expectedNames` | array | no | maxItems 50; items: string (maxLength 500) | Item names in the same order as itemIndexes; the delete is refused on any mismatch. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### delete_track
+
+DESTRUCTIVE, not idempotent
+
+Delete one track of a timeline (default: current). Pass expectedName (from list_tracks) so the delete is refused if the track changed. A track that still holds items is refused unless allowNonEmpty is true, because its clips are deleted with it. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, deletedIndex, remaining}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `expectedName` | string | no | maxLength 200 | Track name from list_tracks; refused on mismatch. |
+| `allowNonEmpty` | boolean | no |  | Also delete a track that still holds items (default false). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### duplicate_timeline
+
+write, not idempotent
+
+Duplicate a timeline (default: current) under a new name, for example before risky edits. The current timeline stays the current one. Returns {ok, source, timeline, currentTimeline}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `newName` | string | yes | minLength 1; maxLength 200 | Name for the copy. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
 ### export_timeline
@@ -347,6 +464,55 @@ Move the playhead of a timeline (default: current) to a timecode formatted HH:MM
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `timecode` | string | yes | maxLength 11; pattern `^[0-9]{2}:[0-9]{2}:[0-9]{2}[:;][0-9]{2}$` | Target timecode, HH:MM:SS:FF. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### set_timeline_item_attributes
+
+write, not idempotent
+
+Change the editorial attributes of one timeline item: rename it, set or clear its clip color, enable or disable it, add flags and clear flags (one color or "All"). Clearing runs before adding. The timeline becomes the current one. Returns {ok, item, name, clipColor, enabled, flags}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `name` | string | no | minLength 1; maxLength 200 | New item name. |
+| `clipColor` | string | no | one of `None`, `Orange`, `Apricot`, `Yellow`, `Lime`, `Olive`, `Green`, `Teal`, `Navy`, `Blue`, `Purple`, `Violet`, `Pink`, `Tan`, `Beige`, `Brown`, `Chocolate` | Clip color, or "None" to clear it. |
+| `enabled` | boolean | no |  | Enable (true) or disable (false) the item. |
+| `clearFlags` | string | no | one of `All`, `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream` | Remove flags of this color, or "All". |
+| `addFlags` | array | no | maxItems 16; items: string (one of `Blue`, `Cyan`, `Green`, `Yellow`, `Red`, `Pink`, `Purple`, `Fuchsia`, `Rose`, `Lavender`, `Sky`, `Mint`, `Lemon`, `Sand`, `Cocoa`, `Cream`) | Flag colors to add. |
+
+### set_timeline_item_properties
+
+write, idempotent
+
+Set Inspector properties of one timeline item: transform (Pan, Tilt, ZoomX/ZoomY where 1.0 = 100%, RotationAngle, anchor, Pitch/Yaw, flips), crop, Opacity and CompositeMode, Scaling and ResizeFilter, retime process, lens distortion and clip audio volume/pan/pitch. Pass only the keys to change. Each key is set and read back on its own: keys Resolve did not take (for example audio keys on a clip without audio, or most keys on titles and generators) are listed in notApplied. The timeline becomes the current one. Undo with Resolve's Undo or by setting the old values from get_timeline_item. Returns {ok, timeline, item, applied, notApplied}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `properties` | object | yes |  | Property name -> new value. Enum properties take the constant name without its prefix, e.g. CompositeMode "SCREEN", Scaling "FIT". |
+
+### set_track
+
+write, idempotent
+
+Rename, enable/disable or lock/unlock one track of a timeline (default: current). Pass only what changes. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, type, index, name, enabled, locked}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `name` | string | no | minLength 1; maxLength 200 | New track name. |
+| `enabled` | boolean | no |  | Enable (true) or disable (false) the track. |
+| `locked` | boolean | no |  | Lock (true) or unlock (false) the track. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
 ### start_render
