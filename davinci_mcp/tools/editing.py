@@ -195,7 +195,7 @@ _tool(
     "get_timeline_item",
     "Describe one timeline item addressed by track and 1-based position (see get_timeline_items): type, "
     "timing, unused media before and after the edit points (handles, used by trim_timeline_item), speed, "
-    "clip color, flags, enabled state, its own markers (frames as Resolve reports them for the item) "
+    "clip color, flags, enabled state, its own markers (frames in the source media, counted from its first frame) "
     "and every Inspector property Resolve exposes (transform, crop, composite, retime, audio). Titles and "
     "generators may expose no properties. Returns {timeline, track, index, name, ...}.",
     _schema(dict(_ITEM_ADDRESS), _ITEM_REQUIRED), READ_ONLY, lua=r'''
@@ -332,11 +332,15 @@ return with_switch({ ok = true, timeline = tl:GetName(), item = args.itemIndex, 
 # 4. add_item_marker
 _tool(
     "add_item_marker",
-    "Add a marker to one timeline item (it travels with the clip). The frame is counted the way Resolve "
-    "counts item markers: an offset inside the clip's source, so check an existing marker's frame with "
-    "get_timeline_item when unsure. Fails if a marker already exists there. Returns {ok, item, frame, color, name}.",
+    "Add a marker to one timeline item (it travels with the clip). Resolve counts item marker frames in the "
+    "source media from its first frame, not from the start of the item: on an item that starts 10 frames into "
+    "its media, frame 10 is the item's first frame. The frame must fall in the part of the media the item "
+    "shows (sourceStartFrame to sourceEndFrame - 1 in get_timeline_item); Resolve would accept a frame outside "
+    "it and leave the marker hidden, or move it to the media's last frame. Fails if a marker already exists "
+    "there. Returns {ok, item, frame, timelineFrame, color, name}.",
     _schema(dict(_ITEM_ADDRESS,
-                 frame={"type": "integer", "minimum": 0, "description": "Frame offset inside the item for the marker."},
+                 frame={"type": "integer", "minimum": 0,
+                        "description": "Source media frame for the marker, counted from the media's first frame."},
                  color={"type": "string", "enum": _MARKER_COLORS, "description": "Marker color."},
                  markerName={"type": "string", "maxLength": 200, "description": "Marker name (default empty)."},
                  note={"type": "string", "maxLength": 2000, "description": "Marker note (default empty)."},
@@ -346,13 +350,19 @@ _tool(
             _ITEM_REQUIRED + ["frame", "color"]),
     WRITE, page="edit", lua=r'''
 local tl, it = need_item(args, true)
+local first = it:GetLeftOffset() or 0
+local last = first + (it:GetDuration() or 0) - 1
+if args.frame < first or args.frame > last then
+  fail("Frame " .. args.frame .. " is outside the part of the media this item shows: use " .. first .. " to " .. last .. ".")
+end
 local name = args.markerName or ""
 local ok = it:AddMarker(args.frame, args.color, name, args.note or "", args.duration or 1, args.customData or "")
 if not ok then
   fail("AddMarker at frame " .. args.frame .. " of item '" .. tostring(it:GetName()) ..
        "' failed: a marker already exists there or the frame is outside the clip.")
 end
-return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), frame = args.frame, color = args.color, name = name })
+return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), frame = args.frame,
+                     timelineFrame = it:GetStart() + args.frame - first, color = args.color, name = name })
 ''')
 
 # 5. delete_item_markers

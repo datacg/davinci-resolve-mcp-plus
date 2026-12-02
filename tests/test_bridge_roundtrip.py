@@ -8,13 +8,13 @@ import unittest
 from davinci_mcp import luafmt, prefs
 from davinci_mcp.transport import BridgeClient, LuaError
 
-FUSCRIPT = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript"
+from tests.fuscript import FUSCRIPT
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HARNESS = os.path.join(ROOT, "tests", "lua_harness.lua")
 BRIDGE = os.path.join(ROOT, "bridge", "Claude_MCP_Bridge.lua")
 
 
-@unittest.skipUnless(os.path.exists(FUSCRIPT), "fuscript not installed")
+@unittest.skipUnless(FUSCRIPT, "fuscript not installed")
 class BridgeRoundTrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

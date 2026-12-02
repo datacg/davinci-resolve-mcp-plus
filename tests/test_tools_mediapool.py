@@ -9,7 +9,7 @@ from davinci_mcp.tools import mediapool  # noqa: F401  (registers the tools)
 NAMES = ["list_media_pool", "get_clip_properties", "create_media_pool_folder", "import_media",
          "append_clips_to_timeline"]
 READ = {"list_media_pool", "get_clip_properties"}
-FUSCRIPT = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript"
+from tests.fuscript import FUSCRIPT
 
 GOOD = {
     "list_media_pool": {"folder": "Master/B-roll", "offset": 0, "limit": 50},
@@ -58,7 +58,7 @@ class MediaPoolTools(unittest.TestCase):
                 with self.assertRaises(ToolError, msg="%s %r" % (n, bad)):
                     validate_args(n, bad, TOOLS[n].input_schema)
 
-    @unittest.skipUnless(os.path.exists(FUSCRIPT), "fuscript not installed")
+    @unittest.skipUnless(FUSCRIPT, "fuscript not installed")
     def test_lua_compiles(self):
         for n in NAMES:
             code = TOOLS[n].lua
@@ -68,7 +68,7 @@ class MediaPoolTools(unittest.TestCase):
                 path = f.name
             try:
                 out = subprocess.run([FUSCRIPT, "-l", "lua", "-x",
-                                      "assert(loadfile('%s')); print('ok')" % path],
+                                      "assert(loadfile('%s')); print('ok')" % path.replace("\\", "/")],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                      universal_newlines=True, timeout=60)
                 self.assertIn("ok", out.stdout, "%s: %s" % (n, out.stderr))

@@ -3,6 +3,7 @@
 local state_dir, prefs_file, max_ticks, bridge_path = arg[1], arg[2], arg[3], arg[4]
 
 local function shell_quote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+local IS_WINDOWS = package.config:sub(1, 1) == "\\"
 
 local PREFIX = "ClaudeMCP."
 local store, order = {}, {}
@@ -21,6 +22,7 @@ local function write_prefs()
   local fh = assert(io.open(tmp, "w"))
   fh:write(table.concat(lines, "\n"), "\n")
   fh:close()
+  if IS_WINDOWS then os.remove(prefs_file) end  -- os.rename does not replace a file on Windows
   assert(os.rename(tmp, prefs_file))
 end
 
@@ -39,6 +41,14 @@ end
 local media_storage = {}
 function media_storage.GetSubFolderList(self, dir)
   local out = {}
+  if IS_WINDOWS then
+    -- full paths, as MediaStorage returns them
+    local w = io.popen('dir /b /ad "' .. tostring(dir) .. '" 2>nul')
+    if not w then return out end
+    for line in w:lines() do if line ~= "" then out[#out + 1] = dir .. "\\" .. line end end
+    w:close()
+    return out
+  end
   local p = io.popen('find ' .. shell_quote(dir) .. ' -mindepth 1 -maxdepth 1 -type d 2>/dev/null')
   if not p then return out end
   for line in p:lines() do out[#out + 1] = line end

@@ -6,11 +6,7 @@ import unittest
 from davinci_mcp.tools import TOOLS, ToolError, validate_args
 from davinci_mcp.tools import editing  # noqa: F401  (registers the tools)
 
-FUSCRIPTS = (
-    "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript",
-    r"C:\Program Files\Blackmagic Design\DaVinci Resolve\fuscript.exe",
-)
-FUSCRIPT = next((p for p in FUSCRIPTS if os.path.exists(p)), None)
+from tests.fuscript import FUSCRIPT  # noqa: F401  (other test files import it from here)
 
 ITEM = {"trackType": "video", "trackIndex": 1, "itemIndex": 1}
 

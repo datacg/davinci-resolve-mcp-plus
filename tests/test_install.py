@@ -28,8 +28,9 @@ class InstallTests(unittest.TestCase):
         with open(os.path.join(ROOT, "bridge", install.STOP)) as a, \
                 open(os.path.join(self.scripts, install.STOP)) as b:
             self.assertEqual(a.read(), b.read())
-        for d in (self.state, os.path.join(self.state, "inbox")):
-            self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o700)
+        if os.name != "nt":  # Windows does not apply Unix permission bits
+            for d in (self.state, os.path.join(self.state, "inbox")):
+                self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o700)
 
     def test_desktop_config_preserves_keys_and_backs_up(self):
         path = os.path.join(self.tmp, "cfg.json")
@@ -75,7 +76,8 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(rep["bridge_installed"])
         self.assertTrue(rep["stamp_matches"])
         self.assertTrue(rep["stop_script_present"])
-        self.assertEqual(rep["state_dir_mode"], "0o700")
+        if os.name != "nt":  # Windows does not apply Unix permission bits
+            self.assertEqual(rep["state_dir_mode"], "0o700")
         self.assertIsNone(rep["claude_registered"])
 
     def test_register_without_claude(self):

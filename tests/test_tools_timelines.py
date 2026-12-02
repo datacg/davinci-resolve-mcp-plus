@@ -6,7 +6,7 @@ import unittest
 from davinci_mcp.tools import TOOLS, ToolError, validate_args
 from davinci_mcp.tools import timelines  # noqa: F401  (registers the tools)
 
-FUSCRIPT = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript"
+from tests.fuscript import FUSCRIPT
 
 # name -> (destructive, readOnly, good args, bad args list)
 EXPECTED = {
@@ -68,7 +68,7 @@ class TimelineToolsTest(unittest.TestCase):
                 with self.assertRaises(ToolError, msg="%s %r" % (name, b)):
                     validate_args(name, b, schema)
 
-    @unittest.skipUnless(os.path.exists(FUSCRIPT), "fuscript not installed")
+    @unittest.skipUnless(FUSCRIPT, "fuscript not installed")
     def test_lua_compiles(self):
         for name in EXPECTED:
             code = TOOLS[name].lua
@@ -78,7 +78,7 @@ class TimelineToolsTest(unittest.TestCase):
                 path = f.name
             try:
                 out = subprocess.run(
-                    [FUSCRIPT, "-l", "lua", "-x", "assert(loadfile('%s')); print('ok')" % path],
+                    [FUSCRIPT, "-l", "lua", "-x", "assert(loadfile('%s')); print('ok')" % path.replace("\\", "/")],
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
                 self.assertIn("ok", out.stdout, "%s: %s %s" % (name, out.stdout, out.stderr))
             finally:

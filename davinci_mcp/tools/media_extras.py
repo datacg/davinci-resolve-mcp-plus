@@ -52,6 +52,16 @@ local function need_folders(paths)
   end
   return list
 end
+-- Media pool items that are timelines, by unique id -> timeline name. Deleting one deletes the timeline.
+local function timeline_items()
+  local p, out = need_project(), {}
+  for i = 1, p:GetTimelineCount() or 0 do
+    local t = p:GetTimelineByIndex(i)
+    local ok, m = pcall(function() return t:GetMediaPoolItem() end)
+    if ok and m then out[m:GetUniqueId()] = t:GetName() end
+  end
+  return out
+end
 -- Every clip under a folder, its subfolders included.
 local function clips_under(f, out)
   out = out or {}
@@ -192,24 +202,32 @@ _mtool(
     "delete_media_pool_clips",
     "Delete clips from the media pool (the files on disk stay). A clip used in a timeline is refused unless "
     "allowInUse is true: Resolve then keeps the timeline items but cuts them off from their source clip. "
+    "Timelines are media pool items too, and deleting one deletes the timeline; that needs allowTimelines. "
     "Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Returns {ok, "
-    "deleted:[{name, id, folder, usage}]}.",
+    "deleted:[{name, id, folder, usage}], timelines:[name]}.",
     _schema({"confirm": _CONFIRM, "clips": dict(_CLIPS, description="Clips to delete, each by id (preferred) or name."),
-             "allowInUse": {"type": "boolean", "description": "Also delete clips used in timelines (default false)."}},
+             "allowInUse": {"type": "boolean", "description": "Also delete clips used in timelines (default false)."},
+             "allowTimelines": {"type": "boolean", "description": "Also delete timelines given in clips (default false)."}},
             ["confirm", "clips"]),
     DESTRUCTIVE, lua=r'''
 local clips = need_clips(args.clips)
-local rows, used = {}, {}
+local tls = timeline_items()
+local rows, used, timelines = {}, {}, {}
 for _, c in ipairs(clips) do
   local row = clip_row(c)
   rows[#rows + 1] = row
-  if row.usage > 0 then used[#used + 1] = row.name .. " (" .. row.usage .. " use(s))" end
+  if tls[c:GetUniqueId()] then timelines[#timelines + 1] = tls[c:GetUniqueId()]
+  elseif row.usage > 0 then used[#used + 1] = row.name .. " (" .. row.usage .. " use(s))" end
+end
+if #timelines > 0 and not args.allowTimelines then
+  fail("These are timelines, and deleting them deletes the timelines: " .. table.concat(timelines, ", ") ..
+       ". Pass allowTimelines:true (after the user agreed) to delete them.")
 end
 if #used > 0 and not args.allowInUse then
   fail("In use in timelines: " .. table.concat(used, ", ") .. ". Pass allowInUse:true (after the user agreed) to delete them anyway.")
 end
 if not need_project():GetMediaPool():DeleteClips(clips) then fail("Resolve could not delete the clips.") end
-return { ok = true, deleted = rows }
+return { ok = true, deleted = rows, timelines = timelines }
 ''')
 
 # 5. delete_media_pool_folders
@@ -217,21 +235,27 @@ _mtool(
     "delete_media_pool_folders",
     "Delete media pool folders with everything in them (the files on disk stay). A folder that holds clips "
     "or subfolders is refused unless allowNonEmpty is true, and one with clips used in timelines also needs "
-    "allowInUse. The root folder cannot be deleted. Irreversible except via Resolve's Undo. Requires "
-    "confirm:true after the user agreed. Returns {ok, deleted:[{folder, clips, inUse}]}.",
+    "allowInUse. A folder that holds a timeline also needs allowTimelines, because Resolve deletes the "
+    "timeline with the folder. The root folder cannot be deleted. Irreversible except via Resolve's Undo. "
+    "Requires confirm:true after the user agreed. Returns {ok, deleted:[{folder, clips, inUse, timelines}]}.",
     _schema({"confirm": _CONFIRM,
              "folders": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "string", "maxLength": 500},
                          "description": "Slash paths of the folders to delete."},
              "allowNonEmpty": {"type": "boolean", "description": "Also delete folders that hold clips or subfolders (default false)."},
-             "allowInUse": {"type": "boolean", "description": "Also delete folders whose clips are used in timelines (default false)."}},
+             "allowInUse": {"type": "boolean", "description": "Also delete folders whose clips are used in timelines (default false)."},
+             "allowTimelines": {"type": "boolean", "description": "Also delete folders that hold timelines, and those timelines (default false)."}},
             ["confirm", "folders"]),
     DESTRUCTIVE, lua=r'''
 local folders = need_folders(args.folders)
+local tls = timeline_items()
 local rows = {}
 for _, f in ipairs(folders) do
   local clips = clips_under(f)
-  local inUse = 0
-  for _, c in ipairs(clips) do if (tonumber(c:GetClipProperty("Usage")) or 0) > 0 then inUse = inUse + 1 end end
+  local inUse, timelines = 0, {}
+  for _, c in ipairs(clips) do
+    if tls[c:GetUniqueId()] then timelines[#timelines + 1] = tls[c:GetUniqueId()]
+    elseif (tonumber(c:GetClipProperty("Usage")) or 0) > 0 then inUse = inUse + 1 end
+  end
   local subs = #(f:GetSubFolderList() or {})
   local path = folder_path(f)
   if (#clips > 0 or subs > 0) and not args.allowNonEmpty then
@@ -242,7 +266,11 @@ for _, f in ipairs(folders) do
     fail("Folder '" .. path .. "' holds " .. inUse .. " clip(s) used in timelines; pass allowInUse:true (after the user " ..
          "agreed) to delete them anyway.")
   end
-  rows[#rows + 1] = { folder = path, clips = #clips, inUse = inUse }
+  if #timelines > 0 and not args.allowTimelines then
+    fail("Folder '" .. path .. "' holds timelines, and Resolve deletes them with the folder: " .. table.concat(timelines, ", ") ..
+         ". Pass allowTimelines:true (after the user agreed) to delete them too.")
+  end
+  rows[#rows + 1] = { folder = path, clips = #clips, inUse = inUse, timelines = timelines }
 end
 for i, f in ipairs(folders) do
   for j, g in ipairs(folders) do

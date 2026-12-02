@@ -156,6 +156,13 @@ lua_tool(
 local tl = need_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 local count = tl:GetTrackCount(ttype) or 0
+-- Windows fork: DeleteClips fails on a timeline that is not current, so switch to it first.
+local switched = nil
+local cur = need_project():GetCurrentTimeline()
+if not cur or cur:GetUniqueId() ~= tl:GetUniqueId() then
+  if not need_project():SetCurrentTimeline(tl) then fail("Resolve could not switch to timeline '" .. tl:GetName() .. "'.") end
+  switched = tl:GetName()
+end
 if tidx > count then
   fail("Track " .. ttype .. tidx .. " does not exist; the timeline has " .. count .. " " .. ttype .. " track(s).")
 end
@@ -326,8 +333,9 @@ lua_tool(
     "delete_timeline_items",
     "Delete items from one track by their 1-based positions as returned by get_timeline_items (up to 50). "
     "Pass expectedNames (same order) so the delete is refused if the track changed since you listed it. "
-    "Non-ripple: leaves gaps. Irreversible except via Resolve's own Undo. Requires confirm:true after the "
-    "user agreed. Returns {ok, deleted, remaining}.",
+    "Non-ripple: leaves gaps. Resolve 21.2 deletes items only on the current timeline, so the named timeline "
+    "becomes the current one (switchedToTimeline in the result). Irreversible except via Resolve's own Undo. "
+    "Requires confirm:true after the user agreed. Returns {ok, deleted, remaining, switchedToTimeline?}.",
     _schema({
         "confirm": _CONFIRM,
         "trackType": {"type": "string", "enum": _TRACK_TYPES, "description": "Track type."},
@@ -343,6 +351,13 @@ lua_tool(
 local tl = need_timeline(args.timeline)
 local ttype, tidx = args.trackType, args.trackIndex
 local count = tl:GetTrackCount(ttype) or 0
+-- Windows fork: DeleteClips fails on a timeline that is not current, so switch to it first.
+local switched = nil
+local cur = need_project():GetCurrentTimeline()
+if not cur or cur:GetUniqueId() ~= tl:GetUniqueId() then
+  if not need_project():SetCurrentTimeline(tl) then fail("Resolve could not switch to timeline '" .. tl:GetName() .. "'.") end
+  switched = tl:GetName()
+end
 if tidx > count then
   fail("Track " .. ttype .. tidx .. " does not exist; the timeline has " .. count .. " " .. ttype .. " track(s).")
 end
@@ -369,7 +384,7 @@ for n, i in ipairs(args.itemIndexes) do
 end
 local ok = tl:DeleteClips(chosen, false)
 if not ok then fail("Resolve could not delete the selected items.") end
-return { ok = true, deleted = #chosen, remaining = #(tl:GetItemListInTrack(ttype, tidx) or {}) }
+return { ok = true, deleted = #chosen, remaining = #(tl:GetItemListInTrack(ttype, tidx) or {}), switchedToTimeline = switched }
 ''')
 
 # 12. export_timeline
@@ -378,7 +393,8 @@ lua_tool(
     "Export a timeline (default: current) to an interchange file at an absolute path (AAF, EDL, FCPXML, "
     "OTIO, DRT, CSV, ALE, HDR/Dolby Vision metadata). The parent folder must exist and the file name may "
     "not start with a dot. An existing file is replaced only with overwrite:true AND confirm:true, after "
-    "the user agreed. Returns {ok, path, type}.",
+    "the user agreed. An FCPXML 1.10 export is a folder named like the path, with Info.fcpxml inside; Resolve "
+    "cannot replace one that exists, so choose a new name for it. Returns {ok, path, type}.",
     _schema({
         "path": {"type": "string", "minLength": 1, "maxLength": 1000, "description": "Absolute output file path."},
         "type": {"type": "string", "enum": _EXPORT_TYPES, "description": "Export format."},
@@ -395,6 +411,11 @@ if parent:match("^%a:$") then parent = parent .. "/" end
 local base = path:match("([^/\\]+)$") or ""
 if base:sub(1, 1) == "." then fail("The file name may not start with a dot.") end
 if not bmd.direxists(parent) then fail("Folder does not exist: " .. parent .. ".") end
+-- Windows fork: an FCPXML 1.10 export is a bundle folder, and Resolve 21.2 fails to export over one that exists.
+if bmd.direxists(path) then
+  fail(path .. " is a folder" .. (args.type == "FCPXML_1_10" and " (an earlier FCPXML 1.10 export?)" or "") ..
+       "; Resolve cannot export over it. Choose another name.")
+end
 if bmd.fileexists(path) then
   if not args.overwrite then fail("File exists: " .. path .. ". Pass overwrite:true (and confirm:true after the user agrees) to replace it.") end
   if args.confirm ~= true then fail("Replacing " .. path .. " needs confirm:true after the user agrees.") end
