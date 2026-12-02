@@ -17,6 +17,20 @@ Get the properties, metadata and marker count of one media pool clip, found by i
 | `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
 | `id` | string | no | maxLength 100 | Clip unique id from list_media_pool. |
 
+### get_item_grade
+
+read-only, idempotent
+
+Describe the color grade of one timeline item: its nodes (label, color, enabled, LUT, tools used and the ASC CDL equivalent of the primaries), the current color version, the local and remote version names and the color group. Returns {timeline, item, nodeCount, nodes, version, versions, colorGroup}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### get_project_info
 
 read-only, idempotent
@@ -92,6 +106,24 @@ List the markers of a timeline (default: current) sorted by frame, paginated wit
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 | `offset` | integer | no | min 0 | Skip this many markers (default 0). |
 | `limit` | integer | no | min 1; max 200 | Markers per page (default 50). |
+
+### list_color_groups
+
+read-only, idempotent
+
+List the color groups of the current project and, for the current timeline, how many clips each has. Returns {count, groups:[{name, clipCount}]}.
+
+No arguments.
+
+### list_gallery_stills
+
+read-only, idempotent
+
+List the gallery still albums (and PowerGrade albums) of the current project with each album's stills by 1-based index and label, and which album is current. Returns {current, albums:[{name, kind, isCurrent, stillCount, stills}]}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `limit` | integer | no | min 1; max 200 | Stills listed per album (default 50). |
 
 ### list_media_pool
 
@@ -250,6 +282,43 @@ Append media pool clips to the end of a timeline (the current one unless timelin
 | `clips[].mediaType` | integer | no | one of `1`, `2` | 1 = video only, 2 = audio only (default both). |
 | `timeline` | string | no | maxLength 500 | Timeline name to switch to first (default: the current timeline). |
 
+### apply_grade_from_drx
+
+DESTRUCTIVE, not idempotent
+
+Replace the grade of one timeline item with the grade in a .drx file (a still exported from the gallery). gradeMode: no_keyframes, source_timecode (keyframes aligned by source timecode) or start_frames (aligned by start frame). The current grade is lost except through Resolve's Undo or a color version, so add a version first if it should be kept. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, nodeCount}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute path of the .drx file. |
+| `gradeMode` | string | no | one of `no_keyframes`, `source_timecode`, `start_frames` | How keyframes are aligned (default no_keyframes). |
+| `allLayers` | boolean | no |  | Apply to every node-stack layer (default: active layer only). |
+
+### copy_grade
+
+DESTRUCTIVE, not idempotent
+
+Copy the current grade of one timeline item to other items on the same timeline, replacing their grades. Targets are {trackIndex, itemIndex, expectedName} on video tracks. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, source, targets}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `targets` | array | yes | minItems 1; maxItems 100 | Items that receive the grade. |
+| `targets[].trackIndex` | integer | yes | min 1 | 1-based video track. |
+| `targets[].itemIndex` | integer | yes | min 1 | 1-based item position. |
+| `targets[].expectedName` | string | no | maxLength 500 | Item name; refused on mismatch. |
+
 ### create_compound_clip
 
 write, not idempotent
@@ -287,6 +356,23 @@ Create a timeline in the current project: empty, or built from the named media p
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Name for the new timeline. |
 | `clipNames` | array | no | maxItems 100; items: string (maxLength 200) | Optional media pool clip names to put on the timeline, in order. |
+
+### delete_color_version
+
+DESTRUCTIVE, not idempotent
+
+Delete one color version of a timeline item. The version in use is refused; load another first. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, deleted, versions}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `name` | string | yes | minLength 1; maxLength 200 | Version to delete. |
+| `versionType` | string | no | one of `local`, `remote` | Version type (default local). |
 
 ### delete_item_markers
 
@@ -370,6 +456,36 @@ Duplicate a timeline (default: current) under a new name, for example before ris
 | `newName` | string | yes | minLength 1; maxLength 200 | Name for the copy. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### export_gallery_stills
+
+write, not idempotent
+
+Export stills from a gallery album (default: the current one) to an existing folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from filePrefix; Resolve may replace files with the same names. Returns {ok, album, exported, folder}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `folder` | string | yes | minLength 1; maxLength 1000 | Absolute path of an existing folder. |
+| `filePrefix` | string | yes | minLength 1; maxLength 100; pattern `^[A-Za-z0-9 _.-]+$` | File name prefix. |
+| `format` | string | yes | one of `dpx`, `cin`, `tif`, `jpg`, `png`, `ppm`, `bmp`, `xpm`, `drx` | File format. |
+| `album` | string | no | maxLength 200 | Album name (default: the current album). |
+| `stillIndexes` | array | no | minItems 1; maxItems 200; items: integer (min 1) | 1-based stills to export (default all). |
+
+### export_item_lut
+
+write, not idempotent
+
+Export the grade of one timeline item as a LUT file (17, 33 or 65 point .cube, or Panasonic VLUT). The folder must exist and the file must not. Resolve exports LUTs only from the Color page, so the tool opens it for the export and then returns to the page that was open. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, path, size}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `path` | string | yes | minLength 1; maxLength 1000 | Absolute output path, e.g. C:/LUTs/shot1.cube. |
+| `size` | string | no | one of `17PTCUBE`, `33PTCUBE`, `65PTCUBE`, `PANASONICVLUT` | LUT size and type (default 33PTCUBE). |
+
 ### export_timeline
 
 DESTRUCTIVE, not idempotent
@@ -383,6 +499,16 @@ Export a timeline (default: current) to an interchange file at an absolute path 
 | `overwrite` | boolean | no |  | Replace an existing file (default false); needs confirm:true too. |
 | `confirm` | boolean | no | one of `true` | Required (true) only when overwriting an existing file. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
+### grab_still
+
+write, not idempotent
+
+Grab a still of the frame under the playhead on the current timeline into the current gallery album (move the playhead first with set_timecode). Optionally label it. The Color page is opened for the grab and the previous page restored. Returns {ok, album, index, label}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `label` | string | no | maxLength 200 | Label for the new still. |
 
 ### import_media
 
@@ -426,6 +552,21 @@ Open a project by exact name from the current project-manager folder, saving the
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact project name. |
 
+### reset_item_grade
+
+DESTRUCTIVE, not idempotent
+
+Reset every node of one timeline item's current grade (Resolve's Reset All Grades and Nodes). The grade is lost except through Resolve's Undo or a color version. Requires confirm:true after the user agreed. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, nodeCount}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+
 ### save_project
 
 write, idempotent
@@ -433,6 +574,24 @@ write, idempotent
 Save the open DaVinci Resolve project now. Safe to repeat.
 
 No arguments.
+
+### set_color_version
+
+write, not idempotent
+
+Work with the color versions of one timeline item: add a new version (it becomes the current one), load an existing version, or rename one. Returns {ok, item, action, current, versions}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `action` | string | yes | one of `add`, `load`, `rename` | What to do. |
+| `name` | string | yes | minLength 1; maxLength 200 | Version to add or load, or the current name when renaming. |
+| `newName` | string | no | minLength 1; maxLength 200 | New name (rename only). |
+| `versionType` | string | no | one of `local`, `remote` | Version type (default local). |
 
 ### set_current_timeline
 
@@ -443,6 +602,75 @@ Make the named timeline the current one in Resolve. Returns {ok, timeline}.
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact timeline name. |
+
+### set_item_color_group
+
+write, not idempotent
+
+Assign one timeline item to a color group (created if it does not exist and create is true), or remove it from its group with group "None". The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, colorGroup, created}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name, or "None" to remove the item from its group. |
+| `create` | boolean | no |  | Create the group if it does not exist (default false). |
+
+### set_node
+
+write, idempotent
+
+Change one node of a timeline item: its label, its color ("None" clears it) and whether it is enabled. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, label, color, enabled}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `node` | integer | yes | min 1 | 1-based node number (see get_item_grade). |
+| `label` | string | no | maxLength 200 | Node label ("" clears it). |
+| `color` | string | no | one of `None`, `Orange`, `Apricot`, `Yellow`, `Lime`, `Olive`, `Green`, `Teal`, `Navy`, `Blue`, `Purple`, `Violet`, `Pink`, `Tan`, `Beige`, `Brown`, `Chocolate` | Node color, or "None" to clear it. |
+| `enabled` | boolean | no |  | Enable (true) or bypass (false) the node. |
+
+### set_node_cdl
+
+write, idempotent
+
+Set ASC CDL values (slope, offset, power as [R, G, B], and saturation) on one node of a timeline item. Omitted parts keep their current values. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, cdl} with the values read back.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `node` | integer | yes | min 1 | 1-based node number (see get_item_grade). |
+| `slope` | array | no | minItems 3; maxItems 3; items: number (min -100; max 100) | Slope as [R, G, B] (1.0 = unchanged). |
+| `offset` | array | no | minItems 3; maxItems 3; items: number (min -100; max 100) | Offset as [R, G, B] (0.0 = unchanged). |
+| `power` | array | no | minItems 3; maxItems 3; items: number (min -100; max 100) | Power as [R, G, B] (1.0 = unchanged). |
+| `saturation` | number | no | min 0; max 4 | Saturation (1.0 = unchanged). |
+
+### set_node_lut
+
+write, idempotent
+
+Apply a LUT to one node of a timeline item. lutPath is an absolute path or a path relative to Resolve's LUT folders (as get_item_grade reports it); an empty string removes the LUT. Resolve only accepts LUTs it has discovered, so the LUT list is refreshed once if the first attempt fails. The timeline becomes the current one (Resolve edits tracks reliably only there). Returns {ok, item, node, lut}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+| `node` | integer | yes | min 1 | 1-based node number (see get_item_grade). |
+| `lutPath` | string | yes | maxLength 1000 | LUT file path (absolute or relative to the LUT folders); "" removes it. |
 
 ### set_project_setting
 

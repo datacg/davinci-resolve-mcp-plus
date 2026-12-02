@@ -29,7 +29,7 @@ def _resolve_running():
 @register("resolve_status", STATUS_DESCRIPTION, {"type": "object", "properties": {}, "additionalProperties": False},
           READ_ONLY, timeout=10)
 def resolve_status(client, args):
-    live = client.liveness()
+    live = client.liveness(confirm=True)
     running = _resolve_running()
     if not live["running"]:
         return {"bridge": {"running": False, "reason": live["reason"]}, "resolveRunning": running,
