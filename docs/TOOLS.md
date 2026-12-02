@@ -400,6 +400,20 @@ Append media pool clips to the end of a timeline (the current one unless timelin
 | `clips[].mediaType` | integer | no | one of `1`, `2` | 1 = video only, 2 = audio only (default both). |
 | `timeline` | string | no | maxLength 500 | Timeline name to switch to first (default: the current timeline). |
 
+### apply_arri_cdl_lut
+
+write, not idempotent
+
+DaVinci Resolve Studio only. Apply the CDL and camera LUT recorded in the metadata of ARRI media to the grade of a timeline item (Color > Apply ARRI CDL and LUT). On an ARRI ALEXA 35 clip, Resolve put "LUT: Camera LUT" and a saturation tool on node 1. The free edition runs it but then renders with a Studio watermark, so the tool refuses there; Resolve also reports success on media that is not ARRI and changes nothing. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, nodes} with each node's LUT and tools read back.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `trackType` | string | yes | one of `video`, `audio`, `subtitle` | Track type. |
+| `trackIndex` | integer | yes | min 1 | 1-based track number. |
+| `itemIndex` | integer | yes | min 1 | 1-based position of the item on the track, as returned by get_timeline_items. |
+| `expectedName` | string | no | maxLength 500 | Item name from get_timeline_items; the call is refused if the item there has another name. |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### apply_grade_from_drx
 
 DESTRUCTIVE, not idempotent

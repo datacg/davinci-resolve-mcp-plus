@@ -23,6 +23,7 @@ EXPECTED_TOOLS = [
     "add_transition",
     "analyze_audio_levels",
     "append_clips_to_timeline",
+    "apply_arri_cdl_lut",
     "apply_grade_from_drx",
     "archive_project",
     "auto_align_clips",

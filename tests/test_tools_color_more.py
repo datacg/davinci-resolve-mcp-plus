@@ -29,6 +29,8 @@ EXPECTED = {
                                 [{"group": "G", "graph": "pre"}, {"confirm": True, "group": "G"}]),
     "rename_color_group": (False, False, [{"group": "G", "newName": "H"}], [{"group": "G"}, {"group": "G", "newName": ""}]),
     "delete_color_group": (True, False, [{"confirm": True, "group": "G"}], [{"group": "G"}]),
+    "apply_arri_cdl_lut": (False, False, [{"trackType": "video", "trackIndex": 1, "itemIndex": 1}],
+                           [{}, {"trackType": "video", "trackIndex": 1, "itemIndex": 1, "node": 1}]),
 }
 
 PAGES = {name: ("color" if name != "get_color_group_grade" else None) for name in EXPECTED}
@@ -71,6 +73,11 @@ class ColorMoreToolsTest(unittest.TestCase):
 
     def test_grab_all_notes_switch(self):
         self.assertIn("becomes the current one", TOOLS["grab_all_stills"].description)
+
+    def test_arri_needs_studio(self):
+        lua = TOOLS["apply_arri_cdl_lut"].lua
+        self.assertLess(lua.index("require_studio()\nlocal tl"), lua.index("ApplyArriCdlLut"))
+        self.assertIn("Studio only", TOOLS["apply_arri_cdl_lut"].description)
 
     def test_set_node_has_cache_mode(self):
         self.assertIn("cacheMode", TOOLS["set_node"].input_schema["properties"])

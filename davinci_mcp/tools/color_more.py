@@ -4,7 +4,7 @@ Color page (see editing._tool); reads do not switch pages."""
 
 from . import READ_ONLY, WRITE, WRITE_IDEMPOTENT, DESTRUCTIVE
 from .editing import _CONFIRM, _TIMELINE, _schema, _tool
-from .color import _NODE_COLORS
+from .color import _NODE_COLORS, _ctool, _item_schema
 
 _ABS = {"type": "string", "minLength": 1, "maxLength": 1000}
 _ALBUM = {"type": "string", "minLength": 1, "maxLength": 200,
@@ -298,4 +298,27 @@ if not p:DeleteColorGroup(cg) then fail("Resolve could not delete color group '"
 local left = {}
 for _, x in ipairs(p:GetColorGroupsList() or {}) do left[#left + 1] = x:GetName() end
 return { ok = true, deleted = args.group, groups = left }
+''')
+
+# 12. apply_arri_cdl_lut
+_ctool(
+    "apply_arri_cdl_lut",
+    "DaVinci Resolve Studio only. Apply the CDL and camera LUT recorded in the metadata of ARRI media to the "
+    "grade of a timeline item (Color > Apply ARRI CDL and LUT). On an ARRI ALEXA 35 clip, Resolve put "
+    "\"LUT: Camera LUT\" and a saturation tool on node 1. The free edition runs it but then renders with a "
+    "Studio watermark, so the tool refuses there; Resolve also reports success on media that is not ARRI and "
+    "changes nothing. Returns {ok, item, nodes} with each node's LUT and tools read back.",
+    _item_schema(),
+    WRITE, page="color", lua=r'''
+require_studio()
+local tl, it = need_item(args, true)
+local g = need_graph(it)
+if not g:ApplyArriCdlLut() then fail("Resolve could not apply the ARRI CDL and LUT to this item.") end
+g = need_graph(it)
+local nodes = {}
+for i = 1, g:GetNumNodes() do
+  local lut = g:GetLUT(i)
+  nodes[#nodes + 1] = { node = i, lut = (lut ~= "" and lut) or nil, tools = g:GetToolsInNode(i) or {} }
+end
+return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), nodes = nodes })
 ''')
