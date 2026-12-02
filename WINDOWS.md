@@ -128,7 +128,26 @@ What Resolve 21.2 does, and how the tools handle it:
 - `SetProperty("TransitionDuration")` works and Resolve shortens the transition to the media around the edit; `set_transition_duration` reports the length it took. `SetProperty("TransitionAlignment")` fails for every value tried, so alignment can only be chosen in `add_transition`.
 - `DetectSceneCuts` was left out: scene cut detection is a Studio feature and could open the upgrade dialog, which blocks the bridge.
 
-Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
+`color_more.py` adds 11 more tools for the Color page, tested on Resolve 21.2.0.6 free:
+
+- `grab_all_stills` (one still from every clip of a timeline, first or middle frame), `import_gallery_stills` (.drx grades or image files), `set_gallery_still_label` and `delete_gallery_stills`, which needs `confirm: true`.
+- `create_gallery_album` (still or PowerGrade album) and `set_gallery_album` (rename, make current).
+- `get_color_group_grade`, `set_color_group_node` (label, color, enabled, LUT) and `reset_color_group_grade` for the pre-clip and post-clip node graphs of a color group; the reset needs `confirm: true`.
+- `rename_color_group` and `delete_color_group`, which needs `confirm: true`.
+
+`set_node` now also sets a node's cache mode (auto, on, off), `get_item_grade` reports it, and `export_gallery_stills` also exports from a PowerGrade album.
+
+What Resolve 21.2 does, and how the tools handle it:
+
+- `GrabAllStills` switches Resolve to the Color page.
+- Albums can share a name. `create_gallery_album` and `set_gallery_album` refuse a name that is taken, so the tools can find albums by name.
+- The API cannot delete albums. PowerGrade albums belong to the database, not to the project: one made in a test project also shows in every other project and has to be deleted by hand in the Gallery.
+- `ImportStills` reports success even when a file in the list does not exist. `import_gallery_stills` checks every file first.
+- `ExportStills` on a PowerGrade album gives every still the same file name (`<prefix>_I.Still.drx`), so each one replaces the last. `export_gallery_stills` exports PowerGrade stills one at a time as `<prefix>_1`, `<prefix>_2` and so on. An export to an image format also writes a `.drx` next to each image.
+- `SetNodeCacheMode` fails on the node graphs of a color group and works on a clip's graph, so `set_color_group_node` has no cache mode.
+- `ApplyArriCdlLut` returned true on a clip that is not ARRI media and changed nothing, so there is no tool for it.
+
+Every write tool in `editing.py`, `edit_extras.py`, `edit_more.py`, `color.py`, `color_more.py` and `media_extras.py` now opens the page of its feature (Edit, Color or Media) and leaves it open. `export_clip_metadata` only writes a file and does not switch pages. `get_color_group_grade` is a read and does not switch pages either. In `interchange.py`, the timeline imports open the Edit page and the render preset writes open the Deliver page; the project and folder tools and `export_render_preset` do not switch pages. In `fusion_audio.py`, the composition writes open the Fusion page, `normalize_audio` the Fairlight page, and `create_fusion_clip` and `set_item_render_cache` the Edit page. The tools first returned to the page that was open; while the crash above was being traced, they were changed to stay, so no page switch follows a change to the timeline. Read tools do not switch pages.
 
 ## Pending work
 
@@ -139,7 +158,7 @@ Recorded on December 2, 2026. Each item is open until a pull request closes it.
 The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer folder) has these, and `run_lua` is the only way to reach them today:
 
 - Edit page (the main tools were added on December 2, 2026; these remain): a transition's alignment, which `SetProperty` refuses in 21.2, and scene cut detection (`DetectSceneCuts`, Studio).
-- Color page (the main tools were added on December 2, 2026; these remain): grab stills from every clip (`GrabAllStills`), import and delete stills, rename albums and create still or PowerGrade albums, export stills from a PowerGrade album, the pre-clip and post-clip node graphs of a color group, node cache mode, `ApplyArriCdlLut`. The API cannot add, delete or connect nodes.
+- Color page (the main tools were added on December 2, 2026; these remain): `ApplyArriCdlLut`, which needs ARRI media to test. The API cannot add, delete or connect nodes, or delete albums.
 - Interchange and project (the main tools were added on December 2, 2026; these remain): DRT and ADL timeline imports, media pool bins from .drb files (`ImportFolderFromFile`), project settings presets, burn-in presets, cloud projects and databases.
 - Fusion and audio (the main tools were added on December 2, 2026; these remain): insert audio at the playhead (`InsertAudioToCurrentTrackAtPlayhead`, which returned false in the tests), sync audio to video (`AutoSyncAudio`), Fairlight presets, audio mapping, and Voice Isolation (Studio).
 - Studio only, behind `require_studio()`: subtitles from audio (`CreateSubtitlesFromAudio`) and transcription.
@@ -150,7 +169,7 @@ The Resolve 21.2 scripting API (`DaVinciResolveScript.pyi` in the Developer fold
 - The upstream timeline tools (`add_marker`, `delete_markers`, `delete_timeline_items`, `export_timeline`) do not switch to the timeline they edit. Check whether they have the same current-timeline limit as the track edits.
 - The Lua compile tests of the upstream modules look only for the macOS `fuscript`, so they are skipped on Windows. `tests/test_tools_editing.py` also looks for `C:\Program Files\Blackmagic Design\DaVinci Resolve\fuscript.exe`. Use the same lookup in the other test files.
 - Three upstream tests assume macOS and fail on Windows (see Tests below).
-- Whether other Color-page calls (for example `GrabStill` or `ExportStills`) also fail outside the Color page in a way that leaves Resolve unstable. `grab_still` already opens the Color page; `export_gallery_stills` worked from the Edit page in the tests.
+- Whether other Color-page calls (for example `GrabStill` or `ExportStills`) also fail outside the Color page in a way that leaves Resolve unstable. `grab_still` and `grab_all_stills` already open the Color page; `export_gallery_stills` and `import_gallery_stills` worked from the Edit page in the tests.
 - `copy_grade` copies the grade; check whether it also copies color versions, and how it behaves when the source has two versions with the same name (made before this fork refused duplicates).
 - `delete_color_version` refuses the version in use by reading `GetCurrentVersion`; check that this also holds for remote versions, and what Resolve does without that guard.
 - The upstream write tools (`timelines.py`, `mediapool.py`, `render.py`) do not open a page. Decide whether they should, as the Edit and Color tools now do.

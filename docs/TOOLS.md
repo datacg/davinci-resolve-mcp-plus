@@ -33,6 +33,17 @@ Get the properties, metadata and marker count of one media pool clip, found by i
 | `name` | string | no | maxLength 500 | Clip name (use id when names repeat). |
 | `id` | string | no | maxLength 100 | Clip unique id from list_media_pool. |
 
+### get_color_group_grade
+
+read-only, idempotent
+
+Describe a color group: its pre-clip and post-clip grades (nodes with label, color, enabled, LUT and tools used) and its clips on a timeline (default: current). Returns {group, pre, post, clips}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### get_item_effects
 
 read-only, idempotent
@@ -65,7 +76,7 @@ List the Fusion compositions of one timeline item, in order, with the tools in e
 
 read-only, idempotent
 
-Describe the color grade of one timeline item: its nodes (label, color, enabled, LUT, tools used and the ASC CDL equivalent of the primaries), the current color version, the local and remote version names and the color group. Returns {timeline, item, nodeCount, nodes, version, versions, colorGroup}.
+Describe the color grade of one timeline item: its nodes (label, color, enabled, LUT, tools used, the ASC CDL equivalent of the primaries and the node cache mode), the current color version, the local and remote version names and the color group. Returns {timeline, item, nodeCount, nodes, version, versions, colorGroup}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -487,6 +498,17 @@ Combine video timeline items into one Fusion clip (one item whose composition ho
 | `items[].expectedName` | string | no | maxLength 500 | Item name; refused on mismatch. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### create_gallery_album
+
+write, not idempotent
+
+Create a gallery still album or PowerGrade album (PowerGrade albums are shared by every project of the database) with a name that is not in use. Albums cannot be deleted through Resolve's API, only in the Gallery. Opens the Color page and leaves it open. Returns {ok, album, kind}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `kind` | string | yes | one of `stills`, `powergrade` | Album kind. |
+| `name` | string | yes | minLength 1; maxLength 200 | Album name. |
+
 ### create_media_pool_folder
 
 write, not idempotent
@@ -530,6 +552,17 @@ Create a timeline in the current project: empty, or built from the named media p
 | `name` | string | yes | minLength 1; maxLength 200 | Name for the new timeline. |
 | `clipNames` | array | no | maxItems 100; items: string (maxLength 200) | Optional media pool clip names to put on the timeline, in order. |
 
+### delete_color_group
+
+DESTRUCTIVE, not idempotent
+
+Delete a color group with its pre-clip and post-clip grades; its clips leave the group and keep their own grades. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Color page and leaves it open. Returns {ok, deleted, groups}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
+
 ### delete_color_version
 
 DESTRUCTIVE, not idempotent
@@ -546,6 +579,18 @@ Delete one color version of a timeline item. The version in use is refused; load
 | `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
 | `name` | string | yes | minLength 1; maxLength 200 | Version to delete. |
 | `versionType` | string | no | one of `local`, `remote` | Version type (default local). |
+
+### delete_gallery_stills
+
+DESTRUCTIVE, not idempotent
+
+Delete stills from a gallery or PowerGrade album (default: the current album) by 1-based index. Irreversible except via Resolve's Undo; export them first to keep them. Requires confirm:true after the user agreed. Opens the Color page and leaves it open. Returns {ok, album, deleted, stills}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `stillIndexes` | array | yes | minItems 1; maxItems 200; items: integer (min 1) | 1-based stills to delete (see list_gallery_stills). |
+| `album` | string | no | minLength 1; maxLength 200 | Still or PowerGrade album name from list_gallery_stills (default: the current album). |
 
 ### delete_item_fusion_comp
 
@@ -747,14 +792,14 @@ Save one frame of a timeline (default: current) as a still image, as Resolve ren
 
 write, not idempotent
 
-Export stills from a gallery album (default: the current one) to an existing folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from filePrefix; Resolve may replace files with the same names. Opens the Color page and leaves it open. Returns {ok, album, exported, folder}.
+Export stills from a gallery album or PowerGrade album (default: the current album) to an existing folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from filePrefix (an image export also writes a .drx next to each image; stills of a PowerGrade album get filePrefix_1, filePrefix_2...); Resolve may replace files with the same names. Opens the Color page and leaves it open. Returns {ok, album, exported, folder}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `folder` | string | yes | minLength 1; maxLength 1000 | Absolute path of an existing folder. |
 | `filePrefix` | string | yes | minLength 1; maxLength 100; pattern `^[A-Za-z0-9 _.-]+$` | File name prefix. |
 | `format` | string | yes | one of `dpx`, `cin`, `tif`, `jpg`, `png`, `ppm`, `bmp`, `xpm`, `drx` | File format. |
-| `album` | string | no | maxLength 200 | Album name (default: the current album). |
+| `album` | string | no | maxLength 200 | Still or PowerGrade album name (default: the current album). |
 | `stillIndexes` | array | no | minItems 1; maxItems 200; items: integer (min 1) | 1-based stills to export (default all). |
 
 ### export_item_frame
@@ -868,6 +913,17 @@ Export a timeline (default: current) to an interchange file at an absolute path 
 | `confirm` | boolean | no | one of `true` | Required (true) only when overwriting an existing file. |
 | `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
 
+### grab_all_stills
+
+write, not idempotent
+
+Grab a still of every clip of a timeline (default: current) into the current gallery album, from each clip's first or middle frame. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, album, grabbed, stills}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `frame` | string | no | one of `first`, `middle` | Frame of each clip (default first). |
+| `timeline` | string | no | maxLength 200 | Timeline name. Omit to use the current timeline. |
+
 ### grab_still
 
 write, not idempotent
@@ -894,6 +950,17 @@ Add the items of an AAF file to an existing timeline (default: current). Options
 | `useSizingInfo` | boolean | no |  | Default false. |
 | `importMultiChannelAudioTracksAsLinkedGroups` | boolean | no |  | Default false. |
 | `insertAdditionalTracks` | boolean | no |  | Add tracks for the AAF items (default true). |
+
+### import_gallery_stills
+
+write, not idempotent
+
+Import stills into a gallery or PowerGrade album (default: the current album) from .drx grade files or image files. Every file must exist: Resolve reports success for a list with a missing file. Opens the Color page and leaves it open. Returns {ok, album, added, stills}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `paths` | array | yes | minItems 1; maxItems 100; items: string (minLength 1; maxLength 1000) | Absolute paths of .drx or image files. |
+| `album` | string | no | minLength 1; maxLength 200 | Still or PowerGrade album name from list_gallery_stills (default: the current album). |
 
 ### import_item_fusion_comp
 
@@ -1116,6 +1183,29 @@ Cut the silent parts out of one audio item and close the gaps (ripple). Resolve 
 | `crossFade` | boolean | no |  | Add cross-fades at the cuts (default false). |
 | `allTracks` | boolean | no |  | Let the ripple cut every unlocked track (default false). |
 
+### rename_color_group
+
+write, not idempotent
+
+Rename a color group to a name that is not in use. Opens the Color page and leaves it open. Returns {ok, group}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
+| `newName` | string | yes | minLength 1; maxLength 200 | New name. |
+
+### reset_color_group_grade
+
+DESTRUCTIVE, not idempotent
+
+Reset a color group's pre-clip grade, post-clip grade or both, clearing node labels too. Irreversible except via Resolve's Undo. Requires confirm:true after the user agreed. Opens the Color page and leaves it open. Returns {ok, group, reset}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `confirm` | boolean | yes | one of `true` | Must be true to confirm this irreversible action. |
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
+| `graph` | string | yes | one of `pre`, `post`, `both` | Which grade to reset. |
+
 ### reset_item_grade
 
 DESTRUCTIVE, not idempotent
@@ -1201,6 +1291,22 @@ Link a proxy file (a lighter copy for smooth editing) to one media pool clip, or
 | `id` | string | no | maxLength 100 | Clip unique id from list_media_pool (preferred). |
 | `proxyPath` | string | yes | maxLength 1000 | Absolute path of the proxy file, or "" to unlink the proxy. |
 
+### set_color_group_node
+
+write, idempotent
+
+Change one node of a color group's pre-clip or post-clip grade: label, color ("None" clears it), enabled, and LUT (absolute path or relative to the LUT folders; "" removes it). The node cache mode cannot be set on group grades in Resolve 21.2. Opens the Color page and leaves it open. Returns {ok, group, graph, node}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `group` | string | yes | minLength 1; maxLength 200 | Color group name (see list_color_groups). |
+| `graph` | string | yes | one of `pre`, `post` | The group's pre-clip or post-clip grade. |
+| `node` | integer | yes | min 1 | 1-based node number (see get_color_group_grade). |
+| `label` | string | no | maxLength 200 | Node label ("" clears it). |
+| `color` | string | no | one of `None`, `Orange`, `Apricot`, `Yellow`, `Lime`, `Olive`, `Green`, `Teal`, `Navy`, `Blue`, `Purple`, `Violet`, `Pink`, `Tan`, `Beige`, `Brown`, `Chocolate` | Node color, or "None". |
+| `enabled` | boolean | no |  | Enable (true) or bypass (false) the node. |
+| `lutPath` | string | no | maxLength 1000 | LUT path; "" removes the LUT. |
+
 ### set_color_version
 
 write, not idempotent
@@ -1228,6 +1334,30 @@ Make the named timeline the current one in Resolve. Returns {ok, timeline}.
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `name` | string | yes | minLength 1; maxLength 200 | Exact timeline name. |
+
+### set_gallery_album
+
+write, not idempotent
+
+Rename a gallery or PowerGrade album (to a name not in use: Resolve would accept a duplicate) and/or make it the current album, where grab_still and grab_all_stills put new stills. Opens the Color page and leaves it open. Returns {ok, album, current}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `album` | string | yes | minLength 1; maxLength 200 | Album name from list_gallery_stills. |
+| `newName` | string | no | minLength 1; maxLength 200 | New album name. |
+| `makeCurrent` | boolean | no |  | Make it the current album. |
+
+### set_gallery_still_label
+
+write, idempotent
+
+Set the label of one still of a gallery or PowerGrade album (default: the current album). Opens the Color page and leaves it open. Returns {ok, album, index, label}.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `index` | integer | yes | min 1 | 1-based still number (see list_gallery_stills). |
+| `label` | string | yes | maxLength 200 | New label. |
+| `album` | string | no | minLength 1; maxLength 200 | Still or PowerGrade album name from list_gallery_stills (default: the current album). |
 
 ### set_item_color_group
 
@@ -1335,7 +1465,7 @@ Change the speed of one timeline item in percent (100 = normal, 50 = half speed,
 
 write, idempotent
 
-Change one node of a timeline item: its label, its color ("None" clears it) and whether it is enabled. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, node, label, color, enabled}.
+Change one node of a timeline item: its label, its color ("None" clears it), whether it is enabled and its render cache mode. The timeline becomes the current one (Resolve edits tracks reliably only there). Opens the Color page and leaves it open. Returns {ok, item, node, label, color, enabled, cacheMode}.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -1348,6 +1478,7 @@ Change one node of a timeline item: its label, its color ("None" clears it) and 
 | `label` | string | no | maxLength 200 | Node label ("" clears it). |
 | `color` | string | no | one of `None`, `Orange`, `Apricot`, `Yellow`, `Lime`, `Olive`, `Green`, `Teal`, `Navy`, `Blue`, `Purple`, `Violet`, `Pink`, `Tan`, `Beige`, `Brown`, `Chocolate` | Node color, or "None" to clear it. |
 | `enabled` | boolean | no |  | Enable (true) or bypass (false) the node. |
+| `cacheMode` | string | no | one of `auto`, `on`, `off` | Node render cache mode. |
 
 ### set_node_cdl
 

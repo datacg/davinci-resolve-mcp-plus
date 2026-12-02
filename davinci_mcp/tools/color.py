@@ -51,8 +51,8 @@ def _item_schema(extra=None, required=None):
 # 1. get_item_grade
 _ctool(
     "get_item_grade",
-    "Describe the color grade of one timeline item: its nodes (label, color, enabled, LUT, tools used and the "
-    "ASC CDL equivalent of the primaries), the current color version, the local and remote version names "
+    "Describe the color grade of one timeline item: its nodes (label, color, enabled, LUT, tools used, the "
+    "ASC CDL equivalent of the primaries and the node cache mode), the current color version, the local and remote version names "
     "and the color group. Returns {timeline, item, nodeCount, nodes, version, versions, colorGroup}.",
     _item_schema(), READ_ONLY, lua=r'''
 local tl, it = need_item(args)
@@ -63,7 +63,8 @@ for i = 1, (g:GetNumNodes() or 0) do
   local color = g:GetNodeColor(i)
   nodes[#nodes + 1] = { index = i, label = g:GetNodeLabel(i), color = (color ~= "" and color) or nil,
                         enabled = g:GetNodeEnabled(i), lut = (g:GetLUT(i) ~= "" and g:GetLUT(i)) or nil,
-                        tools = g:GetToolsInNode(i) or {}, cdl = okC and cdl or nil }
+                        tools = g:GetToolsInNode(i) or {}, cdl = okC and cdl or nil,
+                        cacheMode = ({ [-1] = "auto", [0] = "off", [1] = "on" })[tonumber(g:GetNodeCacheMode(i))] }
 end
 local v = it:GetCurrentVersion() or {}
 local cg = it:GetColorGroup()
@@ -137,17 +138,18 @@ return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), no
 # 4. set_node
 _ctool(
     "set_node",
-    "Change one node of a timeline item: its label, its color (\"None\" clears it) and whether it is enabled. "
-    "Returns {ok, item, node, label, color, enabled}.",
+    "Change one node of a timeline item: its label, its color (\"None\" clears it), whether it is enabled and "
+    "its render cache mode. Returns {ok, item, node, label, color, enabled, cacheMode}.",
     _item_schema({"node": _NODE,
                   "label": {"type": "string", "maxLength": 200, "description": "Node label (\"\" clears it)."},
                   "color": {"type": "string", "enum": ["None"] + _NODE_COLORS,
                             "description": "Node color, or \"None\" to clear it."},
-                  "enabled": {"type": "boolean", "description": "Enable (true) or bypass (false) the node."}},
+                  "enabled": {"type": "boolean", "description": "Enable (true) or bypass (false) the node."},
+                  "cacheMode": {"type": "string", "enum": ["auto", "on", "off"], "description": "Node render cache mode."}},
                  ["node"]),
     WRITE_IDEMPOTENT, page="color", lua=r'''
-if args.label == nil and args.color == nil and args.enabled == nil then
-  fail("Give at least one of label, color or enabled.")
+if args.label == nil and args.color == nil and args.enabled == nil and args.cacheMode == nil then
+  fail("Give at least one of label, color, enabled or cacheMode.")
 end
 local tl, it = need_item(args, true)
 local g = need_graph(it)
@@ -160,9 +162,14 @@ end
 if args.enabled ~= nil and not g:SetNodeEnabled(n, args.enabled) then
   fail("Resolve could not " .. (args.enabled and "enable" or "bypass") .. " node " .. n .. ".")
 end
+if args.cacheMode ~= nil then
+  local v = ({ auto = resolve.CACHE_AUTO_ENABLED, on = resolve.CACHE_ENABLED, off = resolve.CACHE_DISABLED })[args.cacheMode]
+  if not g:SetNodeCacheMode(n, v) then fail("Resolve refused cache mode " .. args.cacheMode .. " for node " .. n .. ".") end
+end
 local color = g:GetNodeColor(n)
 return with_switch({ ok = true, timeline = tl:GetName(), item = it:GetName(), node = n, label = g:GetNodeLabel(n),
-                     color = (color ~= "" and color) or nil, enabled = g:GetNodeEnabled(n) })
+                     color = (color ~= "" and color) or nil, enabled = g:GetNodeEnabled(n),
+                     cacheMode = ({ [-1] = "auto", [0] = "off", [1] = "on" })[tonumber(g:GetNodeCacheMode(n))] })
 ''')
 
 # 5. apply_grade_from_drx
@@ -365,16 +372,17 @@ return { ok = true, album = album and gal:GetAlbumName(album) or nil, index = in
 # 13. export_gallery_stills
 _ctool(
     "export_gallery_stills",
-    "Export stills from a gallery album (default: the current one) to an existing folder, as image files or "
-    ".drx grades (format drx; use with apply_grade_from_drx). stillIndexes are 1-based as listed by "
-    "list_gallery_stills; omit them to export the whole album. Files are named from filePrefix; Resolve may "
-    "replace files with the same names. Returns {ok, album, exported, folder}.",
+    "Export stills from a gallery album or PowerGrade album (default: the current album) to an existing "
+    "folder, as image files or .drx grades (format drx; use with apply_grade_from_drx). stillIndexes are "
+    "1-based as listed by list_gallery_stills; omit them to export the whole album. Files are named from "
+    "filePrefix (an image export also writes a .drx next to each image; stills of a PowerGrade album get "
+    "filePrefix_1, filePrefix_2...); Resolve may replace files with the same names. Returns {ok, album, exported, folder}.",
     _schema({"folder": dict(_ABS_PATH, description="Absolute path of an existing folder."),
              "filePrefix": {"type": "string", "minLength": 1, "maxLength": 100,
                             "pattern": "^[A-Za-z0-9 _.-]+$", "patternHint": "letters, digits, space, _ . -",
                             "description": "File name prefix."},
              "format": {"type": "string", "enum": _STILL_FORMATS, "description": "File format."},
-             "album": {"type": "string", "maxLength": 200, "description": "Album name (default: the current album)."},
+             "album": {"type": "string", "maxLength": 200, "description": "Still or PowerGrade album name (default: the current album)."},
              "stillIndexes": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "integer", "minimum": 1},
                               "description": "1-based stills to export (default all)."}},
             ["folder", "filePrefix", "format"]),
@@ -383,10 +391,13 @@ if not is_abs(args.folder) then fail("Folder must be an absolute path.") end
 if not bmd.direxists(args.folder) then fail("Folder does not exist: " .. args.folder .. ".") end
 local gal = need_project():GetGallery()
 if not gal then fail("Resolve returned no gallery for this project.") end
-local album
+local album, powergrade = nil, false
 if args.album and args.album ~= "" then
   for _, a in ipairs(gal:GetGalleryStillAlbums() or {}) do if gal:GetAlbumName(a) == args.album then album = a end end
-  if not album then fail("No still album named '" .. args.album .. "'.") end
+  for _, a in ipairs(gal:GetGalleryPowerGradeAlbums() or {}) do
+    if not album and gal:GetAlbumName(a) == args.album then album = a; powergrade = true end
+  end
+  if not album then fail("No still or PowerGrade album named '" .. args.album .. "'.") end
 else
   album = gal:GetCurrentStillAlbum()
   if not album then fail("There is no current still album.") end
@@ -402,7 +413,15 @@ else
   chosen = stills
 end
 if #chosen == 0 then fail("The album has no stills to export.") end
-if not album:ExportStills(chosen, args.folder, args.filePrefix, args.format) then
+if powergrade and #chosen > 1 then
+  -- Resolve 21.2 gives every still of a PowerGrade album the same file name, so each one is exported on its own
+  -- with a numbered prefix.
+  for i, st in ipairs(chosen) do
+    if not album:ExportStills({ st }, args.folder, args.filePrefix .. "_" .. i, args.format) then
+      fail("Resolve could not export still " .. i .. " to " .. args.folder .. ".")
+    end
+  end
+elseif not album:ExportStills(chosen, args.folder, args.filePrefix, args.format) then
   fail("Resolve could not export the stills to " .. args.folder .. ".")
 end
 return { ok = true, album = gal:GetAlbumName(album), exported = #chosen, folder = args.folder }
