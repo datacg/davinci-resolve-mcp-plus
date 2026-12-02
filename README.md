@@ -4,7 +4,7 @@
 
 Let Claude Code drive the free edition of DaVinci Resolve 21.1.
 
-Resolve 21.1 free removed Python scripts from the Workspace > Scripts menu and blocks external scripting. Lua menu scripts still run. This project uses that gap. A Lua bridge runs inside Resolve and a tiny Python MCP server runs outside. The server sends Lua to the bridge, the bridge runs it against the live `resolve` object and sends the answer back. A call takes about 80 to 95 ms as measured. There are 110 tools: 33 from upstream and 77 added in this Windows fork (see WINDOWS.md), including `run_lua` for anything the named tools do not cover.
+Resolve 21.1 free removed Python scripts from the Workspace > Scripts menu and blocks external scripting. Lua menu scripts still run. This project uses that gap. A Lua bridge runs inside Resolve and a tiny Python MCP server runs outside. The server sends Lua to the bridge, the bridge runs it against the live `resolve` object and sends the answer back. A call takes about 80 to 95 ms as measured. There are 122 tools: 33 from upstream and 89 added in this Windows fork (see WINDOWS.md), including `run_lua` for anything the named tools do not cover.
 
 ## Requirements
 
